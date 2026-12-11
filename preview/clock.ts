@@ -1,3 +1,5 @@
+import { Context } from '@temporalio/activity';
+
 /** What the preview clock needs from Temporal's TestWorkflowEnvironment. */
 export type TimeSource = {
   currentTimeMs(): Promise<number>;
@@ -31,5 +33,22 @@ export async function createClock(source: TimeSource): Promise<PreviewClock> {
       queue = next.catch(() => {});
       return next;
     },
+  };
+}
+
+/**
+ * Preview time that's right inside an activity too. While a skip runs, timers fire and their activities send
+ * emails before the skip returns and `now()` catches up; inside an activity, Temporal's own scheduled time for the
+ * attempt is the true preview time.
+ */
+export function activityAwareNow(fallback: () => Temporal.Instant): () => Temporal.Instant {
+  return () => {
+    let scheduledMs: number;
+    try {
+      scheduledMs = Context.current().info.currentAttemptScheduledTimestampMs;
+    } catch {
+      return fallback();
+    }
+    return Temporal.Instant.fromEpochMilliseconds(scheduledMs);
   };
 }

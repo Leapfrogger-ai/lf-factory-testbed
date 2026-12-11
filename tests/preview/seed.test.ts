@@ -73,6 +73,13 @@ test('the reminder plans got their reminders, and only those due', () => {
   expect(kindsFor('called-off-after-on')).toContain('not_this_time');
 });
 
+test('an email sent by a timer during a skip is stamped with the time it fired, not the time the skip began', async () => {
+  const shown = (await loadPublicPlan(rt.db, plan('on-24h-sent').publicToken))!;
+  const due = shown.gatheringAt.subtract({ hours: 24 }).epochMilliseconds;
+  const reminder = rt.outbox.entries().find((e) => e.planId === plan('on-24h-sent').planId && e.kind === 'reminder_24h')!;
+  expect(Math.abs(reminder.at.epochMilliseconds - due)).toBeLessThan(60_000);
+});
+
 test('check-in answers are recorded', async () => {
   const answers = async (key: string) =>
     (await rt.db.select().from(checkInAnswers).where(eq(checkInAnswers.planId, plan(key).planId)))
