@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { Runtime } from '../../preview/runtime.ts';
 import { seed } from '../../preview/seed.ts';
@@ -63,4 +64,11 @@ test('metrics shows one table per trial query and no error', async () => {
   const metrics = await page('/preview/metrics');
   expect(metrics.match(/<table/g)?.length).toBe(trialQueries().length);
   expect(metrics).not.toContain('class="status-failed"');
+});
+
+test('a mail card sets its own text colour with its light background, so it reads in dark mode too', () => {
+  const css = readFileSync('preview/static/preview.css', 'utf8');
+  const rule = css.slice(css.indexOf('.mail {'), css.indexOf('}', css.indexOf('.mail {')));
+  expect(rule).toContain('background: #fff');
+  expect(rule).toMatch(/\bcolor: #1/);
 });
