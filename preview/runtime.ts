@@ -13,6 +13,8 @@ import { fakeEmail, fakeSuggest } from '../tests/support/fakes.ts';
 import { loadFixture } from '../tests/support/fixtures.ts';
 import { createClock, type PreviewClock } from './clock.ts';
 import { createOutbox } from './outbox.ts';
+import { scenarios } from './scenarios/index.ts';
+import type { Scenario } from './scenarios/scenario.ts';
 import { previewRoutes } from './routes.ts';
 import { previewSuggest } from './suggest.ts';
 import { barHtml } from './views/bar.ts';
@@ -54,6 +56,7 @@ export type Runtime = {
   readonly baseUrl: string;
   readonly startUrl: string;
   readonly scenarioDatabaseUrl: string;
+  readonly scenarios: Scenario<any>[];
   reset(): Promise<void>;
   stop(): Promise<void>;
 };
@@ -122,6 +125,7 @@ export async function startRuntime(options: RuntimeOptions, seeder?: Seeder): Pr
     baseUrl: options.baseUrl,
     startUrl: `${options.baseUrl}/preview`,
     scenarioDatabaseUrl: options.scenarioDatabaseUrl,
+    scenarios,
     reset() {
       const run = pending.then(async () => {
         await stopSession(session);

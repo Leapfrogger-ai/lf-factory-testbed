@@ -1,9 +1,17 @@
 import { readFileSync } from 'node:fs';
-import { inArray } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { plans } from '../src/db/schema.ts';
 import { computeSchedule } from '../src/domain/plan-rules.ts';
+import { layout } from '../src/web/views/layout.ts';
+import { trialQueries } from '../tests/support/trial-metrics.ts';
 import type { Runtime } from './runtime.ts';
+import { metricsPage, type MetricResult } from './views/metrics-page.ts';
+import { outboxPage } from './views/outbox-page.ts';
+import { tourPage } from './views/tour-page.ts';
+
+/** Shown as the sender; the preview sends nothing, so this is no real address. */
+export const PREVIEW_EMAIL_FROM = 'calvin <plans@send.calvin.example>';
 
 const css = readFileSync(new URL('./static/preview.css', import.meta.url), 'utf8');
 
@@ -46,6 +54,37 @@ const field = (body: Record<string, unknown>, name: string) => {
 export function previewRoutes(rt: Runtime): Hono {
   const routes = new Hono();
   routes.get('/static/preview.css', (c) => c.body(css, 200, { 'Content-Type': 'text/css; charset=utf-8' }));
+
+  routes.get('/', (c) =>
+    c.html(layout('calvin preview', tourPage({ seeded: rt.seeded, scenarios: rt.scenarios, now: rt.clock.now() }), { noindex: true })),
+  );
+
+  routes.get('/outbox', (c) => {
+    const to = c.req.query('to')?.trim() || undefined;
+    const planId = c.req.query('plan')?.trim() || undefined;
+    const plan = planId ? rt.seeded.find((p) => p.planId === planId) : undefined;
+    const entries = rt.outbox.entries().filter((e) => (!to || e.to === to) && (!planId || e.planId === planId));
+    const page = outboxPage({
+      entries,
+      baseUrl: rt.baseUrl,
+      emailFrom: PREVIEW_EMAIL_FROM,
+      filter: { to, planLabel: planId ? (plan ? plan.venue : 'one plan') : undefined },
+    });
+    return c.html(layout('Outbox', page, { noindex: true }));
+  });
+
+  routes.get('/metrics', async (c) => {
+    const results: MetricResult[] = [];
+    for (const query of trialQueries()) {
+      try {
+        const { rows } = await rt.db.execute(sql.raw(query));
+        results.push({ sql: query, rows: rows as Record<string, unknown>[] });
+      } catch (error) {
+        results.push({ sql: query, error: error instanceof Error ? error.message : 'failed' });
+      }
+    }
+    return c.html(layout('Trial metrics', metricsPage(results), { noindex: true }));
+  });
 
   routes.post('/clock', async (c) => {
     const skip = field(await c.req.parseBody(), 'skip');
