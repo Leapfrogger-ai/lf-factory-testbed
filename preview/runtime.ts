@@ -11,7 +11,7 @@ import { responseHeaders } from '../src/web/headers.ts';
 import { resetDb } from '../tests/support/db.ts';
 import { fakeEmail, fakeSuggest } from '../tests/support/fakes.ts';
 import { loadFixture } from '../tests/support/fixtures.ts';
-import { activityAwareNow, createClock, type PreviewClock } from './clock.ts';
+import { createClock, serverNow, type PreviewClock } from './clock.ts';
 import { createOutbox } from './outbox.ts';
 import { scenarios } from './scenarios/index.ts';
 import type { Scenario } from './scenarios/scenario.ts';
@@ -157,7 +157,7 @@ async function startSession(db: Db, baseUrl: string): Promise<Session> {
   const env = await startTestTemporal();
   const clock = await createClock(env);
   const fakes = { email: fakeEmail(), suggest: fakeSuggest(loadFixture('good')) };
-  const outbox = createOutbox(fakes.email, activityAwareNow(clock.now));
+  const outbox = createOutbox(fakes.email, serverNow(env));
   const worker = await Worker.create({
     connection: env.nativeConnection,
     taskQueue: TASK_QUEUE,

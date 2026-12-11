@@ -8,6 +8,8 @@ import { trialQueries } from '../tests/support/trial-metrics.ts';
 import type { Runtime } from './runtime.ts';
 import { metricsPage, type MetricResult } from './views/metrics-page.ts';
 import { outboxPage } from './views/outbox-page.ts';
+import { createScenarioRunner } from './scenarios/runner.ts';
+import { runPage, scenariosPage } from './views/scenario-pages.ts';
 import { tourPage } from './views/tour-page.ts';
 
 /** Shown as the sender; the preview sends nothing, so this is no real address. */
@@ -84,6 +86,27 @@ export function previewRoutes(rt: Runtime): Hono {
       }
     }
     return c.html(layout('Trial metrics', metricsPage(results), { noindex: true }));
+  });
+
+  const runner = createScenarioRunner(rt);
+  routes.get('/scenarios', (c) =>
+    c.html(layout('Scenarios', scenariosPage({ scenarios: rt.scenarios, runs: runner.list() }), { noindex: true })),
+  );
+  routes.post('/scenarios/:id', async (c) => {
+    const id = c.req.param('id');
+    const body = await c.req.parseBody();
+    const values = Object.fromEntries(Object.entries(body).filter((e): e is [string, string] => typeof e[1] === 'string'));
+    const outcome = await runner.run(id, values);
+    if ('errors' in outcome) {
+      const page = scenariosPage({ scenarios: rt.scenarios, runs: runner.list(), invalid: { id, errors: outcome.errors, values } });
+      return c.html(layout('Scenarios', page, { noindex: true }), 422);
+    }
+    return c.redirect(`/preview/scenarios/runs/${outcome.n}`, 303);
+  });
+  routes.get('/scenarios/runs/:n', (c) => {
+    const run = runner.get(Number(c.req.param('n')));
+    if (!run) return c.html(layout('Run not found', scenariosPage({ scenarios: rt.scenarios, runs: runner.list() }), { noindex: true }), 404);
+    return c.html(layout(`Run ${run.n}`, runPage(run), { noindex: true }));
   });
 
   routes.post('/clock', async (c) => {

@@ -14,13 +14,17 @@ export type OutboxEntry = {
 };
 
 /** Wraps the test suite's fake email so every attempt is kept, stamped in preview time, for the outbox page. */
-export function createOutbox(fake: ReturnType<typeof fakeEmail>, now: () => Temporal.Instant) {
+export function createOutbox(
+  fake: ReturnType<typeof fakeEmail>,
+  now: () => Temporal.Instant | Promise<Temporal.Instant>,
+) {
   let entries: OutboxEntry[] = [];
   let count = 0;
   const send: SendEmail = async (payload: EmailPayload, idempotencyKey: string) => {
+    const n = ++count;
     const entry: OutboxEntry = {
-      n: ++count,
-      at: now(),
+      n,
+      at: await now(),
       to: payload.to,
       subject: payload.subject,
       text: payload.text,
@@ -30,6 +34,7 @@ export function createOutbox(fake: ReturnType<typeof fakeEmail>, now: () => Temp
       status: 'sent',
     };
     entries.push(entry);
+    entries.sort((a, b) => a.n - b.n);
     try {
       return await fake.send(payload, idempotencyKey);
     } catch (error) {
