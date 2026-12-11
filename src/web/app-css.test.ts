@@ -123,6 +123,8 @@ describe('public/app.css', () => {
     expect(rule('.answers')).toMatch(/display:\s*flex/);
     expect(rule('.answers')).toMatch(/gap:\s*\d+px/);
     expect(rule('.answers .btn')).toMatch(/flex:\s*1\b/);
+    // The buttons sit in forms (answers are POSTed), so each form takes half the row.
+    expect(rule('.answers form')).toMatch(/flex:\s*1\b/);
     expect(rule('.btn')).toMatch(/min-height:\s*48px/);
   });
 });

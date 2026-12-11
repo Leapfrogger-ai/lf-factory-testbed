@@ -130,4 +130,5 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .context .kind { margin-bottom: 0; }
 .answers { display: flex; gap: 12px; }
 .answers .btn { flex: 1; }
+.answers form { flex: 1; display: flex; }
 select[aria-invalid="true"] { border-color: var(--error); }

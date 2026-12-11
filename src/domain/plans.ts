@@ -501,14 +501,26 @@ export async function callOff(deps: Pick<AppDeps, 'db' | 'now'>, manageToken: st
 
 export type CheckInQuestion = 'happened' | 'attended';
 
+export type CheckInPlan = { format: string; venue: string; gatheringAt: Temporal.Instant };
+
 export type CheckInResult =
   | { outcome: 'not_found' }
   | {
       outcome: 'recorded';
       other: CheckInQuestion;
       otherAnswered: boolean;
-      plan: { format: string; venue: string; gatheringAt: Temporal.Instant };
+      plan: CheckInPlan;
     };
+
+/** What the check-in page shows before anything is recorded; null unless a confirmed plan has the token. */
+export async function loadCheckInPlan(db: Db, checkInToken: string): Promise<CheckInPlan | null> {
+  const [row] = await db
+    .select({ state: plans.state, format: plans.format, venue: plans.venue, gatheringAt: plans.gatheringAt })
+    .from(plans)
+    .where(eq(plans.checkInToken, checkInToken));
+  if (!row || row.state !== 'confirmed') return null;
+  return { format: row.format, venue: row.venue, gatheringAt: row.gatheringAt.toTemporalInstant() };
+}
 
 /** Records (or replaces) an answer to a check-in question; only a confirmed plan takes answers. */
 export async function recordCheckInAnswer(

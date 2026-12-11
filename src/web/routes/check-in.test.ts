@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { publishPlan, testDeps, TEST_BASE_URL } from '../../../tests/support/builders.ts';
+import { publishPlan, sameOrigin, testDeps, TEST_BASE_URL } from '../../../tests/support/builders.ts';
 import { resetDb, testDb } from '../../../tests/support/db.ts';
 import { callOff, commit, loadPlan } from '../../domain/plans.ts';
 import { commitFormSchema } from '../forms.ts';
@@ -38,19 +38,93 @@ async function confirmedPlan() {
 const answered = async (manageToken: string) => (await loadPlan(db, manageToken))!;
 const answeredEvents = (plan: { events: { type: string }[] }) => plan.events.filter((e) => e.type === 'check_in.answered');
 
-describe('GET /c/:token/:question/:answer', () => {
+type App = ReturnType<typeof createApp>;
+// A tap on the page's button: a same-origin form POST to the link's own path.
+const tap = (app: App, path: string) =>
+  app.request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: TEST_BASE_URL, ...sameOrigin },
+    body: '',
+  });
+
+describe('GET /c/:token/:question/:answer (opening the link from the email)', () => {
+  it('records nothing: a mail scanner opening the link leaves no answer', async () => {
+    const { app, published, token } = await confirmedPlan();
+
+    for (const path of ['happened/yes', 'happened/no', 'attended/yes', 'attended/no']) {
+      const res = await app.request(`/c/${token}/${path}`);
+      expect(res.status, path).toBe(200);
+    }
+    const head = await app.request(`/c/${token}/happened/yes`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+
+    const plan = await answered(published.manageToken);
+    expect(plan.checkInAnswers).toEqual([]);
+    expect(answeredEvents(plan)).toEqual([]);
+  });
+
+  it('asks the question with one button for each answer, the tapped one first in weight', async () => {
+    const { app, token } = await confirmedPlan();
+
+    const body = decodeEntities(await (await app.request(`/c/${token}/happened/no`)).text());
+
+    expect(body).toContain('Coffee at Blue Bottle');
+    expect(body).toContain('<h1>Did it happen?</h1>');
+    expect(body).not.toContain('Thanks!');
+    expect(body).toMatch(
+      new RegExp(
+        `<form method="post" action="/c/${token}/happened/yes">\\s*<button type="submit" class="btn btn-secondary">Yes</button>`,
+      ),
+    );
+    expect(body).toMatch(
+      new RegExp(
+        `<form method="post" action="/c/${token}/happened/no">\\s*<button type="submit" class="btn btn-primary">No</button>`,
+      ),
+    );
+    expect(body).not.toContain('href="/c/');
+  });
+
+  it('asks "Were you there?" for an attended link', async () => {
+    const { app, token } = await confirmedPlan();
+
+    const body = decodeEntities(await (await app.request(`/c/${token}/attended/yes`)).text());
+
+    expect(body).toContain('<h1>Were you there?</h1>');
+    expect(body).toContain(`action="/c/${token}/attended/yes"`);
+    expect(body).toContain(`action="/c/${token}/attended/no"`);
+  });
+
+  it('refuses a tap from another site and records nothing', async () => {
+    const { app, published, token } = await confirmedPlan();
+
+    const res = await app.request(`/c/${token}/happened/yes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://evil.example' },
+      body: '',
+    });
+
+    expect(res.status).toBe(403);
+    expect((await answered(published.manageToken)).checkInAnswers).toEqual([]);
+  });
+});
+
+describe('POST /c/:token/:question/:answer (the tap on the page)', () => {
   it('records happened/yes and offers the attended question (AC1)', async () => {
     const { app, published, token } = await confirmedPlan();
 
-    const res = await app.request(`/c/${token}/happened/yes`);
+    const res = await tap(app, `/c/${token}/happened/yes`);
 
     expect(res.status).toBe(200);
     const body = decodeEntities(await res.text());
     expect(body).toContain('Thanks! Got it: it happened.');
     expect(body).toContain('Were you there?');
     expect(body).toContain('class="answers"');
-    expect(body).toContain(`class="btn btn-primary" href="/c/${token}/attended/yes"`);
-    expect(body).toContain(`class="btn btn-secondary" href="/c/${token}/attended/no"`);
+    expect(body).toMatch(
+      new RegExp(`<form method="post" action="/c/${token}/attended/yes">\\s*<button type="submit" class="btn btn-primary">Yes</button>`),
+    );
+    expect(body).toMatch(
+      new RegExp(`<form method="post" action="/c/${token}/attended/no">\\s*<button type="submit" class="btn btn-secondary">No</button>`),
+    );
     const thanksAt = body.indexOf('Thanks! Got it: it happened.');
     expect(body.indexOf('Coffee at Blue Bottle')).toBeGreaterThan(-1);
     expect(body.indexOf('Coffee at Blue Bottle')).toBeLessThan(thanksAt);
@@ -64,8 +138,8 @@ describe('GET /c/:token/:question/:answer', () => {
   it('replaces an earlier answer (AC2)', async () => {
     const { app, published, token } = await confirmedPlan();
 
-    await app.request(`/c/${token}/happened/yes`);
-    const res = await app.request(`/c/${token}/happened/no`);
+    await tap(app, `/c/${token}/happened/yes`);
+    const res = await tap(app, `/c/${token}/happened/no`);
 
     expect(decodeEntities(await res.text())).toContain("Thanks! Got it: it didn't happen.");
     const plan = await answered(published.manageToken);
@@ -76,20 +150,20 @@ describe('GET /c/:token/:question/:answer', () => {
   it('after happened/no still asks Were you there?', async () => {
     const { app, token } = await confirmedPlan();
 
-    const res = await app.request(`/c/${token}/happened/no`);
+    const res = await tap(app, `/c/${token}/happened/no`);
 
     const body = decodeEntities(await res.text());
     expect(body).toContain("Thanks! Got it: it didn't happen.");
     expect(body).toContain('Were you there?');
-    expect(body).toContain(`href="/c/${token}/attended/yes"`);
-    expect(body).toContain(`href="/c/${token}/attended/no"`);
+    expect(body).toContain(`action="/c/${token}/attended/yes"`);
+    expect(body).toContain(`action="/c/${token}/attended/no"`);
   });
 
   it('shows the finished page once both are answered (AC3)', async () => {
     const { app, token } = await confirmedPlan();
 
-    await app.request(`/c/${token}/happened/yes`);
-    const res = await app.request(`/c/${token}/attended/yes`);
+    await tap(app, `/c/${token}/happened/yes`);
+    const res = await tap(app, `/c/${token}/attended/yes`);
 
     const body = decodeEntities(await res.text());
     expect(body).toContain('Coffee at Blue Bottle');
@@ -100,31 +174,33 @@ describe('GET /c/:token/:question/:answer', () => {
     expect(body).not.toContain('Did it happen?');
     expect(body).not.toContain('Were you there?');
     expect(body).not.toContain('href="/c/');
+    expect(body).not.toContain('action="/c/');
     expect(body).not.toContain('btn-primary');
   });
 
   it('re-answering after both are answered still shows the finished page', async () => {
     const { app, token } = await confirmedPlan();
 
-    await app.request(`/c/${token}/happened/yes`);
-    await app.request(`/c/${token}/attended/yes`);
-    const res = await app.request(`/c/${token}/happened/no`);
+    await tap(app, `/c/${token}/happened/yes`);
+    await tap(app, `/c/${token}/attended/yes`);
+    const res = await tap(app, `/c/${token}/happened/no`);
 
     const body = decodeEntities(await res.text());
     expect(body).toContain("Thanks! Got it: it didn't happen.");
     expect(body).not.toContain('href="/c/');
+    expect(body).not.toContain('action="/c/');
   });
 
   it('offers happened after attended/yes first (AC4)', async () => {
     const { app, token } = await confirmedPlan();
 
-    const res = await app.request(`/c/${token}/attended/yes`);
+    const res = await tap(app, `/c/${token}/attended/yes`);
 
     const body = decodeEntities(await res.text());
     expect(body).toContain('Thanks! Got it: you were there.');
     expect(body).toContain('Did it happen?');
-    expect(body).toContain(`href="/c/${token}/happened/yes"`);
-    expect(body).toContain(`href="/c/${token}/happened/no"`);
+    expect(body).toContain(`action="/c/${token}/happened/yes"`);
+    expect(body).toContain(`action="/c/${token}/happened/no"`);
   });
 
   type Context = Awaited<ReturnType<typeof confirmedPlan>>;
@@ -151,11 +227,14 @@ describe('GET /c/:token/:question/:answer', () => {
     const context = await confirmedPlan();
     const url = await path(context);
 
-    const res = await context.app.request(url);
-    const unknown = await context.app.request('/nope');
+    const res = await tap(context.app, url);
+    const opened = await context.app.request(url);
+    const unknown = await (await context.app.request('/nope')).text();
 
     expect(res.status).toBe(404);
-    expect(await res.text()).toBe(await unknown.text());
+    expect(await res.text()).toBe(unknown);
+    expect(opened.status).toBe(404);
+    expect(await opened.text()).toBe(unknown);
     const plan = await answered(context.published.manageToken);
     expect(plan.checkInAnswers).toEqual([]);
     expect(answeredEvents(plan)).toEqual([]);
@@ -180,16 +259,21 @@ describe('GET /c/:token/:question/:answer', () => {
       `/c/${newToken()}/maybe/yes`,
       `/c/${newToken()}/happened/perhaps`,
     ]) {
-      const res = await app.request(path);
-      expect(res.status, path).toBe(404);
-      expect(await res.text(), path).toBe(unknown);
+      for (const res of [await app.request(path), await tap(app, path)]) {
+        expect(res.status, path).toBe(404);
+        expect(await res.text(), path).toBe(unknown);
+      }
     }
   });
 
-  it('is noindex, has generic OG tags and leaks no email or committer name (AC6)', async () => {
+  it.each([
+    ['the page the link opens', 'open'],
+    ['the thank-you page', 'tap'],
+  ])('%s is noindex, has generic OG tags and leaks no email or committer name (AC6)', async (_name, how) => {
     const { app, token } = await confirmedPlan();
+    const path = `/c/${token}/happened/yes`;
 
-    const res = await app.request(`/c/${token}/happened/yes`);
+    const res = how === 'open' ? await app.request(path) : await tap(app, path);
 
     const body = decodeEntities(await res.text());
     expect(body).toContain('<meta name="robots" content="noindex"');

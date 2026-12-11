@@ -100,7 +100,7 @@ describe('buildEmail check_in', () => {
     expect(payload.text).toBe(
       [
         'Hi Casey,',
-        'Coffee at Blue Bottle was yesterday. Two quick taps, please.',
+        'Coffee at Blue Bottle was yesterday. Two quick questions, please.',
         'Did it happen?',
         `Yes: ${base}${link}/happened/yes`,
         `No: ${base}${link}/happened/no`,

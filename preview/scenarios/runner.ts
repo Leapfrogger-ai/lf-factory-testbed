@@ -205,7 +205,7 @@ export function createScenarioRunner(rt: Pick<Runtime, 'scenarioDatabaseUrl' | '
       answerCheckIn: async (question, answer) => {
         await finish();
         await act(`the creator answers "${question}": ${answer}`, async () =>
-          app.request(`/c/${plan().checkInToken}/${question}/${answer}`),
+          post(`/c/${plan().checkInToken}/${question}/${answer}`, {}),
         );
       },
       note: (text) => add(clock.now(), 'action', text),

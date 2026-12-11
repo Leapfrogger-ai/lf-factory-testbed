@@ -1,7 +1,7 @@
 import { brand } from './layout.ts';
 import { html } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
-import type { CheckInQuestion } from '../../domain/plans.ts';
+import type { CheckInPlan, CheckInQuestion } from '../../domain/plans.ts';
 import { formatWhen } from '../../domain/time.ts';
 import { capitalise } from './public-plan-page.ts';
 
@@ -15,6 +15,43 @@ const heading: Record<CheckInQuestion, string> = {
   attended: 'Were you there?',
 };
 
+const context = (plan: CheckInPlan) => html`<div class="context">
+      <p class="kind">${capitalise(plan.format)} at ${plan.venue}</p>
+      <p class="when">${formatWhen(plan.gatheringAt)}</p>
+    </div>`;
+
+// Answers are recorded only by these buttons (a POST), never by opening a link:
+// mail scanners and link previews open every link in an email.
+const answerButtons = (token: string, question: CheckInQuestion, primary: boolean) => {
+  const button = (answer: boolean) => html`<form method="post" action="/c/${token}/${question}/${answer ? 'yes' : 'no'}">
+        <button type="submit" class="btn ${answer === primary ? 'btn-primary' : 'btn-secondary'}">${answer ? 'Yes' : 'No'}</button>
+      </form>`;
+  return html`<div class="answers">
+      ${button(true)}
+      ${button(false)}
+    </div>`;
+};
+
+/** What opening an email link shows: the question, with the answer the link carried as the primary button. */
+export function checkInConfirmPage({
+  token,
+  question,
+  answer,
+  plan,
+}: {
+  token: string;
+  question: CheckInQuestion;
+  answer: boolean;
+  plan: CheckInPlan;
+}): HtmlEscapedString {
+  return html`<main>
+    ${brand}
+    ${context(plan)}
+    <h1>${heading[question]}</h1>
+    ${answerButtons(token, question, answer)}
+  </main>` as HtmlEscapedString;
+}
+
 export function checkInPage({
   token,
   question,
@@ -26,22 +63,16 @@ export function checkInPage({
   question: CheckInQuestion;
   answer: boolean;
   next: CheckInQuestion | null;
-  plan: { format: string; venue: string; gatheringAt: Temporal.Instant };
+  plan: CheckInPlan;
 }): HtmlEscapedString {
   const followUp = next
     ? html`<h2>${heading[next]}</h2>
-    <div class="answers">
-      <a class="btn btn-primary" href="/c/${token}/${next}/yes">Yes</a>
-      <a class="btn btn-secondary" href="/c/${token}/${next}/no">No</a>
-    </div>`
+    ${answerButtons(token, next, true)}`
     : html`<p class="meta">Tapped the wrong one? Use the links in the email again; the last tap counts.</p>
       <a class="quiet" href="/">Suggest another plan</a>`;
   return html`<main>
     ${brand}
-    <div class="context">
-      <p class="kind">${capitalise(plan.format)} at ${plan.venue}</p>
-      <p class="when">${formatWhen(plan.gatheringAt)}</p>
-    </div>
+    ${context(plan)}
     <h1>${thanks[question][answer ? 'yes' : 'no']}</h1>
     ${followUp}
   </main>` as HtmlEscapedString;

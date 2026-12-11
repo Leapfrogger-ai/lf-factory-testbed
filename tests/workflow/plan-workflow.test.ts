@@ -1198,7 +1198,7 @@ describe('planWorkflow check-in', () => {
     expect(checkIn!.text).toBe(
       [
         'Hi Ann,',
-        'Coffee at Blue Bottle was yesterday. Two quick taps, please.',
+        'Coffee at Blue Bottle was yesterday. Two quick questions, please.',
         'Did it happen?',
         `Yes: ${link('happened', 'yes')}`,
         `No: ${link('happened', 'no')}`,
