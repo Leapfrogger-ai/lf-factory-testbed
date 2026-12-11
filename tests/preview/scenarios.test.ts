@@ -99,6 +99,20 @@ test('the creator calls it off after confirmation: everyone else hears, and noth
   expect(texts(result).some((t) => t.startsWith('Email reminder_24h'))).toBe(false);
 }, 120_000);
 
+test('whole life below its minimum: no check-in answer is pretended', async () => {
+  const result = await run('whole-life', { minimum: '4', committers: '1' });
+  expect(texts(result).some((t) => t.includes('answers'))).toBe(false);
+  expectInOrder(result, ['Called off: missed its minimum at the deadline', 'Workflow completed']);
+}, 120_000);
+
+test('a run whose setup fails is listed with its error, not thrown away', async () => {
+  const broken = createScenarioRunner({ scenarioDatabaseUrl: 'postgres://nobody:nothing@127.0.0.1:1/none', baseUrl: PREVIEW_BASE_URL });
+  const outcome = await broken.run('misses-minimum', {});
+  expect('errors' in outcome).toBe(false);
+  expect((outcome as RunResult).error).toBeTruthy();
+  expect(broken.list()).toHaveLength(1);
+}, 60_000);
+
 test('bad input re-renders the form with 422 and the message, and runs nothing', async () => {
   const res = await rt.fetch(
     new Request(`${PREVIEW_BASE_URL}/preview/scenarios/whole-life`, {

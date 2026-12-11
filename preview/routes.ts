@@ -40,11 +40,14 @@ export async function nextEventAt(rt: Pick<Runtime, 'db' | 'clock'>): Promise<Te
   return next;
 }
 
-/** Back to the page the control was pressed on, if it's one of ours; else the tour. */
-function back(c: Context, baseUrl: string): Response {
-  const referer = c.req.header('Referer');
-  if (referer?.startsWith(`${baseUrl}/`)) return c.redirect(referer.slice(baseUrl.length), 303);
-  return c.redirect('/preview', 303);
+/**
+ * Back to the page the control was pressed on (the bar's hidden `back` field; calvin sends no Referer), if it's a
+ * path on this site; else the tour. `//host` or `/\\host` would be another site, so they're refused.
+ */
+function back(c: Context, body: Record<string, unknown>): Response {
+  const to = field(body, 'back');
+  const ours = to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\');
+  return c.redirect(ours ? to : '/preview', 303);
 }
 
 const field = (body: Record<string, unknown>, name: string) => {
@@ -58,7 +61,7 @@ export function previewRoutes(rt: Runtime): Hono {
   routes.get('/static/preview.css', (c) => c.body(css, 200, { 'Content-Type': 'text/css; charset=utf-8' }));
 
   routes.get('/', (c) =>
-    c.html(layout('calvin preview', tourPage({ seeded: rt.seeded, scenarios: rt.scenarios, now: rt.clock.now() }), { noindex: true })),
+    c.html(layout('calvin preview', tourPage({ seeded: rt.seeded, scenarios: rt.scenarios, now: rt.clock.now(), startUrl: rt.startUrl }), { noindex: true })),
   );
 
   routes.get('/outbox', (c) => {
@@ -110,14 +113,15 @@ export function previewRoutes(rt: Runtime): Hono {
   });
 
   routes.post('/clock', async (c) => {
-    const skip = field(await c.req.parseBody(), 'skip');
+    const body = await c.req.parseBody();
+    const skip = field(body, 'skip');
     if (skip === '1h') await rt.clock.skip(HOUR_MS);
     else if (skip === '1d') await rt.clock.skip(24 * HOUR_MS);
     else if (skip === 'next') {
       const next = await nextEventAt(rt);
       if (next) await rt.clock.skip(next.epochMilliseconds - rt.clock.now().epochMilliseconds + 1000);
     }
-    return back(c, rt.baseUrl);
+    return back(c, body);
   });
 
   routes.post('/reset', async (c) => {
@@ -132,7 +136,7 @@ export function previewRoutes(rt: Runtime): Hono {
     if (failOnce) rt.fakes.email.failNextTo(failOnce);
     const reject = field(body, 'reject');
     if (reject) rt.fakes.email.rejectTo(reject);
-    return back(c, rt.baseUrl);
+    return back(c, body);
   });
 
   return routes;

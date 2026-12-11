@@ -39,10 +39,44 @@ export function createScenarioRunner(rt: Pick<Runtime, 'scenarioDatabaseUrl' | '
   let count = 0;
   let queue: Promise<unknown> = Promise.resolve();
 
+  /** Runs it, whatever fails: a failed setup or run is still a result, and every resource is released. */
   async function execute(scenario: Scenario<any>, input: Record<string, unknown>): Promise<RunResult> {
+    const cleanups: (() => unknown)[] = [];
+    try {
+      return await executeIn(scenario, input, cleanups);
+    } catch (error) {
+      return {
+        n: ++count,
+        scenarioId: scenario.id,
+        title: scenario.title,
+        input,
+        entries: [],
+        startedAt: Temporal.Now.instant(),
+        pages: { public: '', manage: '' },
+        error: error instanceof Error ? error.message : 'the run could not start',
+      };
+    } finally {
+      // Last made, first released; one failing step doesn't keep the others from running.
+      for (const cleanup of cleanups.reverse()) {
+        try {
+          await cleanup();
+        } catch {
+          // already gone, or failed: nothing more to do here
+        }
+      }
+    }
+  }
+
+  async function executeIn(
+    scenario: Scenario<any>,
+    input: Record<string, unknown>,
+    cleanups: (() => unknown)[],
+  ): Promise<RunResult> {
     const { db, pool } = createDb(rt.scenarioDatabaseUrl);
+    cleanups.push(() => pool.end());
     await resetDb(db);
     const env = await startTestTemporal();
+    cleanups.push(() => env.teardown());
     const clock = await createClock(env);
     const email = fakeEmail();
     const outbox = createOutbox(email, serverNow(env));
@@ -82,6 +116,10 @@ export function createScenarioRunner(rt: Pick<Runtime, 'scenarioDatabaseUrl' | '
     ) as typeof real;
     const worker = await Worker.create({ connection: env.nativeConnection, taskQueue: TASK_QUEUE, workflowsPath, activities });
     const workerDone = worker.run();
+    cleanups.push(async () => {
+      worker.shutdown();
+      await workerDone;
+    });
     const app = createApp(
       {
         db,
@@ -171,6 +209,7 @@ export function createScenarioRunner(rt: Pick<Runtime, 'scenarioDatabaseUrl' | '
         );
       },
       note: (text) => add(clock.now(), 'action', text),
+      planState: async () => (await db.select({ state: plans.state }).from(plans).where(eq(plans.id, plan().planId)))[0]!.state,
       plan,
     };
 
@@ -198,10 +237,6 @@ export function createScenarioRunner(rt: Pick<Runtime, 'scenarioDatabaseUrl' | '
       result.error = error instanceof Error ? error.message : 'the run failed';
     } finally {
       for (const e of outbox.entries().reverse()) add(e.at, 'email', emailText(e));
-      worker.shutdown();
-      await workerDone;
-      await env.teardown();
-      await pool.end();
     }
     result.entries = sortTimeline(entries);
     return result;

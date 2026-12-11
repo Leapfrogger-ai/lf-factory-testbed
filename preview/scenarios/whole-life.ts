@@ -18,6 +18,8 @@ export const wholeLife: Scenario<{ minimum: number; committers: number; daysUnti
     await ctx.publish({ minimum: input.minimum, when: ctx.at(input.daysUntil, input.hour) });
     for (const person of ctx.people(input.committers)) await ctx.commit(person);
     await ctx.finish();
+    // Only a confirmed plan gets a check-in; below its minimum it was called off and there's nothing to answer.
+    if ((await ctx.planState()) !== 'confirmed') return;
     await ctx.answerCheckIn('happened', input.happened === 'yes' ? 'yes' : 'no');
     if (input.happened === 'yes') await ctx.answerCheckIn('attended', 'yes');
   },

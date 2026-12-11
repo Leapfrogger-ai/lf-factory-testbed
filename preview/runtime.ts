@@ -3,11 +3,14 @@ import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 import { Hono } from 'hono';
 import { csrf } from 'hono/csrf';
+import { HTTPException } from 'hono/http-exception';
+import type { HtmlEscapedString } from 'hono/utils/html';
 import { createDb, type Db } from '../src/db/client.ts';
 import { createActivities } from '../src/temporal/activities.ts';
 import { createPlanWorkflows, TASK_QUEUE } from '../src/temporal/client.ts';
 import { createApp } from '../src/web/app.ts';
 import { responseHeaders } from '../src/web/headers.ts';
+import { layout } from '../src/web/views/layout.ts';
 import { resetDb } from '../tests/support/db.ts';
 import { fakeEmail, fakeSuggest } from '../tests/support/fakes.ts';
 import { loadFixture } from '../tests/support/fixtures.ts';
@@ -17,7 +20,7 @@ import { scenarios } from './scenarios/index.ts';
 import type { Scenario } from './scenarios/scenario.ts';
 import { previewRoutes } from './routes.ts';
 import { previewSuggest } from './suggest.ts';
-import { barHtml } from './views/bar.ts';
+import { barHtml, wrongAddressPage } from './views/bar.ts';
 
 export type RuntimeOptions = { databaseUrl: string; scenarioDatabaseUrl: string; baseUrl: string };
 
@@ -95,10 +98,17 @@ export async function startRuntime(options: RuntimeOptions, seeder?: Seeder): Pr
     await next();
     if (!c.res.headers.get('Content-Type')?.startsWith('text/html')) return;
     const body = await c.res.text();
-    const bar = barHtml({ now: session.clock.now(), outboxCount: session.outbox.entries().length });
+    const url = new URL(c.req.url);
+    const bar = barHtml({ now: session.clock.now(), outboxCount: session.outbox.entries().length, back: url.pathname + url.search });
     const headers = new Headers(c.res.headers);
     headers.delete('Content-Length');
     c.res = new Response(body.replace('<body>', `<body>${bar}`), { status: c.res.status, headers });
+  });
+
+  outer.onError((err, c) => {
+    const status = err instanceof HTTPException ? err.status : 500;
+    const page = wrongAddressPage(`${options.baseUrl}/preview`, status) as HtmlEscapedString;
+    return c.html(layout('Open the preview at its own address', page, { noindex: true }), status);
   });
 
   const rt: Runtime = {

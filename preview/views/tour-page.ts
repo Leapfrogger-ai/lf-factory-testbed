@@ -26,10 +26,12 @@ export function tourPage({
   seeded,
   scenarios,
   now,
+  startUrl,
 }: {
   seeded: SeededPlan[];
   scenarios: Pick<Scenario, 'id' | 'title'>[];
   now: Temporal.Instant;
+  startUrl: string;
 }): HtmlEscapedString {
   const p = (key: string) => seeded.find((plan) => plan.key === key);
   const withdrawLink = (key: string, name: string, label: string) => {
@@ -52,7 +54,7 @@ export function tourPage({
       fires for real.
     </p>
     <p class="muted">
-      Open the preview only at the address the launcher printed. A form sent from another address is refused (that's
+      Open the preview only at <strong>${startUrl}</strong>. A form sent from another address is refused (that's
       calvin's CSRF check).
     </p>
 

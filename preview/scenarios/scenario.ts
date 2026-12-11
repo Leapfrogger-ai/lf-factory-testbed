@@ -30,6 +30,8 @@ export type ScenarioContext = {
   finish(): Promise<void>;
   answerCheckIn(question: 'happened' | 'attended', answer: 'yes' | 'no'): Promise<void>;
   note(text: string): void;
+  /** The plan's state in the database now. */
+  planState(): Promise<string>;
   plan(): PublishedPlan;
 };
 
