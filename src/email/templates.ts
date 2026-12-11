@@ -23,7 +23,7 @@ export function buildEmail(
       `${baseUrl}/c/${plan.checkInToken}/${question}/${answer}`;
     const lines = [
       `Hi ${firstName(commit.name)},`,
-      `${format} at ${plan.venue} was yesterday. Two quick taps, please.`,
+      `${format} at ${plan.venue} was yesterday. Two quick questions, please.`,
       'Did it happen?',
       `Yes: ${link('happened', 'yes')}`,
       `No: ${link('happened', 'no')}`,

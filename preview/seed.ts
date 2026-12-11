@@ -135,8 +135,8 @@ export async function seed(rt: Runtime): Promise<SeededPlan[]> {
   for (const spec of SPECS) {
     const plan = seeded.find((p) => p.key === spec.key)!;
     if (spec.checkIn) {
-      await send(`/c/${plan.checkInToken}/happened/${spec.checkIn.happened}`, { method: 'GET' });
-      if (spec.checkIn.attended) await send(`/c/${plan.checkInToken}/attended/${spec.checkIn.attended}`, { method: 'GET' });
+      await send(`/c/${plan.checkInToken}/happened/${spec.checkIn.happened}`, form({}));
+      if (spec.checkIn.attended) await send(`/c/${plan.checkInToken}/attended/${spec.checkIn.attended}`, form({}));
     }
     if (spec.callOffAtEnd) await send(`/m/${plan.manageToken}/call-off`, form({}));
   }
