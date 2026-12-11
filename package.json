@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/main.ts",
+    "preview": "node preview/main.ts",
     "test": "vitest run"
   },
   "keywords": [],

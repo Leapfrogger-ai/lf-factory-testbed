@@ -1,0 +1,129 @@
+/* The preview's own styles: the bar on every page, and the preview pages. Never shipped. 360px first. */
+.preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  background: #1f2937;
+  color: #f9fafb;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+.preview-bar p,
+.preview-bar form {
+  margin: 0;
+}
+.preview-bar a {
+  color: #fde68a;
+  margin-right: 0.5rem;
+}
+.preview-bar button {
+  font: inherit;
+  padding: 0.25rem 0.5rem;
+  min-height: 2rem;
+  border: 1px solid #9ca3af;
+  border-radius: 0.375rem;
+  background: #374151;
+  color: #f9fafb;
+}
+.pv {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+.pv h2 {
+  margin-top: 2rem;
+}
+.pv ul {
+  padding-left: 1.25rem;
+}
+.pv li {
+  margin: 0.375rem 0;
+}
+.pv .muted {
+  color: #6b7280;
+}
+.pv .scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.pv table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.pv th,
+.pv td {
+  border: 1px solid #d1d5db;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.mail {
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+  margin: 1rem 0;
+  background: #fff;
+  /* A light card in both themes, like a mail app, so it sets its own text colours. */
+  color: #111827;
+}
+.mail a {
+  color: #1d4ed8;
+}
+.mail header {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 0.875rem;
+}
+.mail header h3 {
+  margin: 0.25rem 0;
+  font-size: 1rem;
+}
+.mail pre {
+  margin: 0;
+  padding: 1rem;
+  white-space: pre-wrap;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+.status-failed,
+.status-rejected {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.timeline {
+  list-style: none;
+  padding: 0;
+}
+.timeline li {
+  border-left: 3px solid #d1d5db;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+}
+.timeline .src-email {
+  border-color: #2563eb;
+}
+.timeline .src-event {
+  border-color: #059669;
+}
+.timeline .src-action {
+  border-color: #d97706;
+}
+.timeline time {
+  font-variant-numeric: tabular-nums;
+  color: #4b5563;
+  margin-right: 0.5rem;
+}
+.pv iframe {
+  width: 100%;
+  height: 32rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+}
+.pv form.inputs label {
+  display: block;
+  margin: 0.5rem 0;
+}
+.pv form.inputs input,
+.pv form.inputs select {
+  font: inherit;
+  max-width: 100%;
+}
