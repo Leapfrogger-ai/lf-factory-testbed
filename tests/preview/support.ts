@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { migrate } from '../../src/db/migrate.ts';
 import { resetDb, testDb } from '../support/db.ts';
-import { startRuntime, type Runtime } from '../../preview/runtime.ts';
+import { startRuntime, type Runtime, type Seeder } from '../../preview/runtime.ts';
 
 export const PREVIEW_BASE_URL = 'http://preview.test';
 
@@ -29,13 +29,13 @@ export async function scenarioDbUrl(): Promise<string> {
 }
 
 /** A preview runtime over the (emptied) test database. */
-export async function testRuntime(): Promise<Runtime> {
+export async function testRuntime(seeder?: Seeder): Promise<Runtime> {
   await resetDb(testDb().db);
   return startRuntime({
     databaseUrl: process.env.TEST_DATABASE_URL!,
     scenarioDatabaseUrl: await scenarioDbUrl(),
     baseUrl: PREVIEW_BASE_URL,
-  });
+  }, seeder);
 }
 
 export const sameOrigin = { 'Sec-Fetch-Site': 'same-origin' };
