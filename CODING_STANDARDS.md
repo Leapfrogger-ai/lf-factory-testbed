@@ -26,7 +26,7 @@ Use what the stack provides; each rule comes from a "Platform Capabilities" row 
 - Use Node 26's native TypeScript type stripping to run `.ts`; don't add a `tsc`/esbuild build pipeline — [finding](specs/calvin/research/node-hono-drizzle.md).
 - Use `crypto.randomBytes(32).toString('base64url')` (through `newToken()`) for capability tokens; don't use `randomUUID` or a custom scheme — [finding](specs/calvin/research/node-hono-drizzle.md).
 - Use `hono/csrf` for CSRF protection on every POST; don't add hidden form tokens — [finding](specs/calvin/research/node-hono-drizzle.md).
-- Use `hono/secure-headers` (with `NONCE` and `Referrer-Policy: no-referrer`) for security headers; don't set them by hand — [finding](specs/calvin/research/node-hono-drizzle.md).
+- Use `hono/secure-headers` (with `NONCE` and `Referrer-Policy: same-origin`, never `no-referrer`: it breaks form posts, see ADR 0007) for security headers; don't set them by hand — [finding](specs/calvin/research/node-hono-drizzle.md).
 - Use `hono/html`'s tagged template for server-side HTML; don't concatenate strings or add a template engine — [finding](specs/calvin/research/node-hono-drizzle.md).
 - Use `c.req.parseBody()` and `@hono/zod-validator` with an error hook for forms; don't parse bodies by hand — [finding](specs/calvin/research/node-hono-drizzle.md).
 - Use Hono's `app.onError`, `app.notFound` and `HTTPException` for the error and not-found pages; don't try/catch in every route — [finding](specs/calvin/research/node-hono-drizzle.md).
