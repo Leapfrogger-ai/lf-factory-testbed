@@ -1264,7 +1264,7 @@ describe('GET /m/:token/new', () => {
   it('on a called-off plan renders the pre-filled page (AC1)', async () => {
     const deps = testDeps();
     const old = await publishPlan(deps, { ...ana, venue: 'Blue Bottle', timeWindow: 'next weekend' });
-    await resolveDeadline(db, old.planId);
+    await resolveDeadline(db, old.planId, deps.now());
 
     const res = await createApp(deps, { baseUrl: TEST_BASE_URL }).request(`/m/${old.manageToken}/new`);
 
@@ -1291,9 +1291,9 @@ describe('GET /m/:token/new', () => {
         const email = `${name.slice(0, 3).toLowerCase()}@example.test`;
         await commit(deps, old.publicToken, { name, email, emailNormalized: email });
       }
-      await resolveDeadline(db, old.planId);
+      await resolveDeadline(db, old.planId, deps.now());
     }
-    if (state === 'called off') await resolveDeadline(db, old.planId);
+    if (state === 'called off') await resolveDeadline(db, old.planId, deps.now());
     expect((await loadPlan(db, old.manageToken))?.state).toBe(state === 'called off' ? 'called_off' : state);
 
     const res = await createApp(deps, { baseUrl: TEST_BASE_URL }).request(`/m/${old.manageToken}/new`);

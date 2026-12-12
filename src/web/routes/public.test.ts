@@ -632,7 +632,7 @@ describe('a called-off plan', () => {
     const deps = testDeps();
     const published = await publishPlan(deps, creator);
     await commit(deps, published.publicToken, commitFormSchema.parse({ name: 'Mia Chen', email: 'mia@example.test' }));
-    await resolveDeadline(deps.db, published.planId);
+    await resolveDeadline(deps.db, published.planId, deps.now());
     return { deps, published, app: createApp(deps, { baseUrl: TEST_BASE_URL }) };
   }
 

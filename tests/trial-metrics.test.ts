@@ -34,6 +34,10 @@ async function runQuery(database: Db, marker: string): Promise<Record<string, un
   return result.rows;
 }
 
+// Stored times come from deps.now, so a second plan from the same fixed clock would tie on created_at, which
+// the queries order by. It is published five minutes later instead.
+const later = (deps: ReturnType<typeof testDeps>) => ({ ...deps, now: () => deps.now().add({ minutes: 5 }) });
+
 // (a) a failed suggestion, (b) an ok one that follows it, (c) a plan published from (b),
 // (d) a plan with no suggestion, called off at its deadline.
 async function seed(deps: ReturnType<typeof testDeps>) {
@@ -43,8 +47,8 @@ async function seed(deps: ReturnType<typeof testDeps>) {
   const suggestion = await loadSuggestion(db, okId);
   if (suggestion?.outcome !== 'ok') throw new Error('expected an ok suggestion');
   await publishPlan(deps, fromSuggestion, suggestion);
-  const second = await publishPlan(deps);
-  await resolveDeadline(db, second.planId);
+  const second = await publishPlan(later(deps));
+  await resolveDeadline(db, second.planId, later(deps).now());
 }
 
 describe('trial metric queries', () => {
@@ -105,8 +109,8 @@ describe('trial metric queries', () => {
     if (!view) throw new Error('expected the plan to load');
     await recordCheckInAnswer(deps, view.checkInToken, 'happened', true);
     await recordCheckInAnswer(deps, view.checkInToken, 'attended', false);
-    const second = await publishPlan(deps);
-    await resolveDeadline(db, second.planId);
+    const second = await publishPlan(later(deps));
+    await resolveDeadline(db, second.planId, later(deps).now());
 
     const rows = await runQuery(db, 'creator_attended');
 
@@ -119,13 +123,13 @@ describe('trial metric queries', () => {
 
   it('emails per kind match the emails sent (AC4)', async () => {
     const deps = testDeps();
-    const sendDeps = { db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL };
+    const sendDeps = { db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL, now: deps.now };
     const activities = createActivities(sendDeps);
     const first = await publishPlan(deps, { name: 'Ana', email: 'ana@example.test' });
     await commit(deps, first.publicToken, commitFormSchema.parse({ name: 'Mia', email: 'mia@example.test' }));
     await commit(deps, first.publicToken, commitFormSchema.parse({ name: 'Raj', email: 'raj@example.test' }));
-    const second = await publishPlan(deps);
-    await resolveDeadline(db, second.planId);
+    const second = await publishPlan(later(deps));
+    await resolveDeadline(db, second.planId, later(deps).now());
 
     for (const planId of [first.planId, second.planId]) {
       const target = await loadSendTarget(db, planId);
@@ -154,7 +158,7 @@ describe('trial metric queries', () => {
 
   it("lists one event of each type over a plan's life, each with a timestamp (AC6)", async () => {
     const deps = testDeps();
-    const sendDeps = { db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL };
+    const sendDeps = { db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL, now: deps.now };
     const first = await publishPlan(deps, { name: 'Ana', email: 'ana@example.test' });
     await commit(deps, first.publicToken, commitFormSchema.parse({ name: 'Mia', email: 'mia@example.test' }));
     await commit(deps, first.publicToken, commitFormSchema.parse({ name: 'Raj', email: 'raj@example.test' }));

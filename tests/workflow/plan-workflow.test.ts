@@ -6,7 +6,7 @@ import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { events } from '../../src/db/schema.ts';
+import { events, plans } from '../../src/db/schema.ts';
 import { computeSchedule, type Schedule } from '../../src/domain/plan-rules.ts';
 import { callOff, commit, loadPlan, withdraw } from '../../src/domain/plans.ts';
 import type { SendEmail } from '../../src/email/send-email.ts';
@@ -40,6 +40,9 @@ beforeEach(() => resetDb(db));
 
 const form = (name: string, email: string) => commitFormSchema.parse({ name, email });
 
+/** Activities stamp times with the time-skipping server's clock, as the worker's real clock does in production. */
+const testServerNow = async () => Temporal.Instant.fromEpochMilliseconds(await env.currentTimeMs());
+
 async function run(
   deps: ReturnType<typeof testDeps>,
   planId: string,
@@ -61,7 +64,7 @@ async function run(
     connection: env.nativeConnection,
     taskQueue,
     workflowsPath,
-    activities: createActivities({ db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL }),
+    activities: createActivities({ db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL, now: testServerNow }),
   });
   await worker.runUntil(async () => {
     const handle = await env.client.workflow.start(planWorkflow, {
@@ -79,11 +82,17 @@ describe('planWorkflow open phase', () => {
     const deps = testDeps();
     const published = await publishPlan(deps, { minimum: '3' });
     await commit(deps, published.publicToken, form('Mia', 'mia@example.test'));
+    const deadline = (await env.currentTimeMs()) + 3_600_000;
 
     await run(deps, published.planId);
 
     const plan = await loadPlan(db, published.manageToken);
     expect(plan?.state).toBe('called_off');
+    // Stamped on the workflow's (skipped) clock: at the deadline or just after, never before it.
+    const [row] = await db.select({ calledOffAt: plans.calledOffAt }).from(plans).where(eq(plans.id, published.planId));
+    const lateMs = row!.calledOffAt!.getTime() - deadline;
+    expect(lateMs).toBeGreaterThanOrEqual(0);
+    expect(lateMs).toBeLessThan(60_000);
     expect(plan?.events).toContainEqual({
       type: 'plan.called_off',
       data: { reason: 'deadline', wasConfirmed: false, activeCount: 2 },
@@ -372,7 +381,7 @@ async function runSchedule(
     connection: env.nativeConnection,
     taskQueue,
     workflowsPath,
-    activities: createActivities({ db, sendEmail: options.sendEmail ?? deps.sendEmail, baseUrl: TEST_BASE_URL }),
+    activities: createActivities({ db, sendEmail: options.sendEmail ?? deps.sendEmail, baseUrl: TEST_BASE_URL, now: testServerNow }),
   });
   await worker.runUntil(async () => {
     // With the start, so the open phase never starts its (already past) deadline timer: the time-skipping

@@ -6,6 +6,8 @@ import {
 import type { EventData } from '../domain/events.ts';
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
+// The `defaultNow()`s below are only for the previous release, which still inserts without times during a deploy or
+// after a rollback. calvin's code always passes deps.now (tests/guardrails-layout.test.ts); a later release drops them.
 const TOKEN = sql`'^[A-Za-z0-9_-]{43}$'`;
 
 export const suggestions = pgTable('suggestions', {
@@ -95,7 +97,7 @@ export const commits = pgTable('commits', {
   withdrawToken: text().notNull().unique('commits_withdraw_token_key'),
   withdrawnAt: instant('withdrawn_at'),
   createdAt: instant('created_at').notNull().defaultNow(),
-  updatedAt: instant('updated_at').notNull().defaultNow().$onUpdate(() => new Date()),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
 }, (t) => [
   unique('commits_plan_id_email_normalized_key').on(t.planId, t.emailNormalized),
   uniqueIndex('commits_one_creator_per_plan').on(t.planId).where(sql`${t.isCreator}`),

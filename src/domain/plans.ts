@@ -73,6 +73,8 @@ export async function publish(
   suggestion?: Extract<Suggestion, { outcome: 'ok' }>,
   from?: FromPlan,
 ): Promise<{ planId: string; publicToken: string; manageToken: string; creatorCommitId: string }> {
+  const now = deps.now();
+  const at = new Date(now.epochMilliseconds);
   const gatheringAt = localToInstant(form.date, form.time);
   const submittedDeadline =
     form.deadlineDate === undefined || form.deadlineTime === undefined
@@ -81,7 +83,7 @@ export async function publish(
   const deadlineAt =
     submittedDeadline === undefined ||
     (suggestion !== undefined && deadlineIsStale({ gatheringAt, deadlineAt: submittedDeadline }, suggestion))
-      ? defaultDeadline(deps.now(), gatheringAt)
+      ? defaultDeadline(now, gatheringAt)
       : submittedDeadline;
   const suggestionEdited =
     suggestion === undefined
@@ -114,6 +116,7 @@ export async function publish(
         suggestionEdited,
         fromPlanId: from?.id ?? null,
         state: 'open',
+        createdAt: at,
       })
       .returning({ id: plans.id });
     const planId = plan!.id;
@@ -126,11 +129,14 @@ export async function publish(
         emailNormalized: form.emailNormalized,
         isCreator: true,
         withdrawToken: newToken(),
+        createdAt: at,
+        updatedAt: at,
       })
       .returning({ id: commits.id });
-    await appendEvent(tx, { planId, type: 'plan.published', data: { fromPlanId: from?.id ?? null } });
+    await appendEvent(tx, { planId, at: now, type: 'plan.published', data: { fromPlanId: from?.id ?? null } });
     await appendEvent(tx, {
       planId,
+      at: now,
       commitId: commit!.id,
       type: 'commit.added',
       data: { change: 'new', isCreator: true, activeCount: 1 },
@@ -164,7 +170,7 @@ export async function loadSendTargets(db: Db, planId: string): Promise<{ plan: P
 }
 
 /** Called off at its commit deadline when it never reached its minimum; a confirmed or already called-off plan is left alone. */
-export async function resolveDeadline(db: Db, planId: string): Promise<{ state: PlanRow['state'] }> {
+export async function resolveDeadline(db: Db, planId: string, at: Temporal.Instant): Promise<{ state: PlanRow['state'] }> {
   return db.transaction(async (tx) => {
     const [plan] = await tx.select().from(plans).where(eq(plans.id, planId)).for('update');
     if (!plan) throw new Error('No plan for that id');
@@ -178,10 +184,11 @@ export async function resolveDeadline(db: Db, planId: string): Promise<{ state: 
     if (activeCount >= plan.minimum) return { state: plan.state };
     await tx
       .update(plans)
-      .set({ state: 'called_off', calledOffAt: sql`now()`, calledOffReason: 'deadline' })
+      .set({ state: 'called_off', calledOffAt: new Date(at.epochMilliseconds), calledOffReason: 'deadline' })
       .where(eq(plans.id, plan.id));
     await appendEvent(tx, {
       planId: plan.id,
+      at,
       type: 'plan.called_off',
       data: { reason: 'deadline', wasConfirmed: false, activeCount },
     });
@@ -359,8 +366,13 @@ export async function commit(
         email: form.email,
         emailNormalized: form.emailNormalized,
         withdrawToken: newToken(),
+        createdAt: new Date(now.epochMilliseconds),
+        updatedAt: new Date(now.epochMilliseconds),
       })
-      .onConflictDoUpdate({ target: [commits.planId, commits.emailNormalized], set: { name: form.name, withdrawnAt: null } })
+      .onConflictDoUpdate({
+        target: [commits.planId, commits.emailNormalized],
+        set: { name: form.name, withdrawnAt: null, updatedAt: new Date(now.epochMilliseconds) },
+      })
       .returning({
         id: commits.id,
         name: commits.name,
@@ -382,12 +394,13 @@ export async function commit(
     }
     await appendEvent(tx, {
       planId: plan.id,
+      at: now,
       commitId: row!.id,
       type: 'commit.added',
       data: { change, isCreator: row!.isCreator, activeCount },
     });
     if (confirmed) {
-      await appendEvent(tx, { planId: plan.id, type: 'plan.confirmed', data: { activeCount } });
+      await appendEvent(tx, { planId: plan.id, at: now, type: 'plan.confirmed', data: { activeCount } });
     }
     return {
       outcome: 'committed',
@@ -457,13 +470,16 @@ export async function withdraw(deps: Pick<AppDeps, 'db' | 'now'>, withdrawToken:
       return { outcome: 'unavailable' };
     }
     if (row.withdrawnAt !== null) return { outcome: 'already_withdrawn' };
-    await tx.update(commits).set({ withdrawnAt: new Date(now.epochMilliseconds) }).where(eq(commits.id, found.commitId));
+    await tx
+      .update(commits)
+      .set({ withdrawnAt: new Date(now.epochMilliseconds), updatedAt: new Date(now.epochMilliseconds) })
+      .where(eq(commits.id, found.commitId));
     const [active] = await tx
       .select({ value: count() })
       .from(commits)
       .where(and(eq(commits.planId, plan.id), isNull(commits.withdrawnAt)));
     const activeCount = active!.value;
-    await appendEvent(tx, { planId: plan.id, commitId: found.commitId, type: 'commit.withdrawn', data: { activeCount } });
+    await appendEvent(tx, { planId: plan.id, at: now, commitId: found.commitId, type: 'commit.withdrawn', data: { activeCount } });
     return { outcome: 'withdrawn', planId: plan.id, activeCount };
   });
 }
@@ -492,6 +508,7 @@ export async function callOff(deps: Pick<AppDeps, 'db' | 'now'>, manageToken: st
       .where(and(eq(commits.planId, plan.id), isNull(commits.withdrawnAt)));
     await appendEvent(tx, {
       planId: plan.id,
+      at: now,
       type: 'plan.called_off',
       data: { reason: 'creator', wasConfirmed: plan.state === 'confirmed', activeCount: active!.value },
     });
@@ -524,7 +541,7 @@ export async function loadCheckInPlan(db: Db, checkInToken: string): Promise<Che
 
 /** Records (or replaces) an answer to a check-in question; only a confirmed plan takes answers. */
 export async function recordCheckInAnswer(
-  deps: Pick<AppDeps, 'db'>,
+  deps: Pick<AppDeps, 'db' | 'now'>,
   checkInToken: string,
   question: CheckInQuestion,
   answer: boolean,
@@ -532,14 +549,16 @@ export async function recordCheckInAnswer(
   return deps.db.transaction(async (tx) => {
     const [plan] = await tx.select().from(plans).where(eq(plans.checkInToken, checkInToken)).for('update');
     if (!plan || plan.state !== 'confirmed') return { outcome: 'not_found' };
+    const now = deps.now();
+    const answeredAt = new Date(now.epochMilliseconds);
     await tx
       .insert(checkInAnswers)
-      .values({ planId: plan.id, question, answer })
+      .values({ planId: plan.id, question, answer, answeredAt })
       .onConflictDoUpdate({
         target: [checkInAnswers.planId, checkInAnswers.question],
-        set: { answer, answeredAt: sql`now()` },
+        set: { answer, answeredAt },
       });
-    await appendEvent(tx, { planId: plan.id, type: 'check_in.answered', data: { question, answer } });
+    await appendEvent(tx, { planId: plan.id, at: now, type: 'check_in.answered', data: { question, answer } });
     const other: CheckInQuestion = question === 'happened' ? 'attended' : 'happened';
     const [otherRow] = await tx
       .select({ question: checkInAnswers.question })

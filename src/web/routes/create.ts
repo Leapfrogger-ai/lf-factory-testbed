@@ -224,7 +224,7 @@ export function createRoutes(deps: AppDeps, config: AppConfig, limiter: RateLimi
       const { planId, manageToken } = await publish(deps, form, suggestion, from ?? undefined);
       try {
         const { plan, commit } = await loadSendTarget(deps.db, planId);
-        await sendOnce({ db: deps.db, sendEmail: deps.sendEmail, baseUrl: config.baseUrl }, 'manage_link', plan, commit);
+        await sendOnce({ db: deps.db, sendEmail: deps.sendEmail, baseUrl: config.baseUrl, now: deps.now }, 'manage_link', plan, commit);
       } catch (err) {
         // The name only: a provider message can carry the creator's address.
         log.error('manage-link email failed', { planId, errorName: err instanceof Error ? err.name : 'unknown' });

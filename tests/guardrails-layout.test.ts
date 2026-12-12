@@ -22,6 +22,21 @@ test('the check catches a planted import', () => {
   ).toEqual(['src/web/x.ts: ../../tests/support/fakes.ts', 'src/y.ts: ../preview/seed.ts']);
 });
 
+test("app code stamps times with its own clock, never Postgres's", () => {
+  // deps.now is the one clock (CODING_STANDARDS: boundaries through deps), so time-controlled runs stay consistent.
+  const wallClock = /sql`[^`]*\bnow\(\)|current_timestamp|\$onUpdate\(/i;
+  expect(srcFiles.filter((f) => wallClock.test(f.text)).map((f) => f.file)).toEqual([]);
+  // The column defaults stay only for the previous release (see src/db/schema.ts); nothing else may add one.
+  expect(srcFiles.filter((f) => f.text.includes('defaultNow(')).map((f) => f.file)).toEqual(['src/db/schema.ts']);
+});
+
+test('the clock check catches Postgres time in a query', () => {
+  const wallClock = /sql`[^`]*\bnow\(\)|current_timestamp|\$onUpdate\(/i;
+  expect(['set({ at: sql`now()` })', 'sql`select NOW() as t`', 'sql`current_timestamp`', 'deps.now()'].map((t) => wallClock.test(t))).toEqual([
+    true, true, true, false,
+  ]);
+});
+
 test('the image copies only the package files, drizzle, public and src', () => {
   const sources = readFileSync('Dockerfile', 'utf8')
     .split('\n')

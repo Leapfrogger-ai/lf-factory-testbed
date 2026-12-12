@@ -25,8 +25,12 @@ export const eventDataSchema = z.discriminatedUnion('type', [
 
 export type EventData = z.infer<typeof eventDataSchema>;
 
-export async function appendEvent(tx: Tx, event: { planId: string; commitId?: string } & EventData): Promise<void> {
-  const { planId, commitId, ...rest } = event;
+/** Appends an event stamped `at`: the caller's clock (deps.now), never the database's. */
+export async function appendEvent(
+  tx: Tx,
+  event: { planId: string; commitId?: string; at: Temporal.Instant } & EventData,
+): Promise<void> {
+  const { planId, commitId, at, ...rest } = event;
   const { type, data } = eventDataSchema.parse(rest);
-  await tx.insert(events).values({ planId, commitId, type, data });
+  await tx.insert(events).values({ planId, commitId, type, data, createdAt: new Date(at.epochMilliseconds) });
 }
