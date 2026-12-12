@@ -9,6 +9,11 @@ export type PreviewClock = {
   now(): Temporal.Instant;
   /** Fires everything due in the next `ms` on the test server, then moves `now()` with it. */
   skip(ms: number): Promise<void>;
+  /**
+   * Moves time to `at`, measured against the test server when its turn in the queue comes, so a second tap for the
+   * same moment (while the first skip runs) does nothing instead of skipping the gap twice.
+   */
+  skipUntil(at: Temporal.Instant): Promise<void>;
   /** Re-reads the test server's time. */
   sync(): Promise<void>;
 };
@@ -26,6 +31,15 @@ export async function createClock(source: TimeSource): Promise<PreviewClock> {
     skip(ms) {
       const next = queue.then(async () => {
         await source.sleep(ms);
+        await sync();
+      });
+      queue = next.catch(() => {});
+      return next;
+    },
+    skipUntil(at) {
+      const next = queue.then(async () => {
+        const ms = at.epochMilliseconds - (await source.currentTimeMs());
+        if (ms > 0) await source.sleep(ms);
         await sync();
       });
       queue = next.catch(() => {});

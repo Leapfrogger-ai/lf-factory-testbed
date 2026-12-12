@@ -1,5 +1,7 @@
 # calvin preview: a hand-run mini release (design)
 
+> Superseded in part by `2026-12-11-calvin-preview-working-app-design.md`. The tour, seed, scenarios and metrics described here were removed; the runtime, the clock and the guardrails still stand.
+
 Status: draft for the orchestrator's approval (speaking for the operator), 2026-12-11.
 
 ## Intent

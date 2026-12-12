@@ -5,7 +5,6 @@ import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import { migrate } from '../src/db/migrate.ts';
 import { startRuntime } from './runtime.ts';
-import { seed } from './seed.ts';
 
 const host = process.env.PREVIEW_HOST ?? '127.0.0.1';
 const port = Number(process.env.PREVIEW_PORT ?? 8090);
@@ -30,17 +29,13 @@ await postgres.start();
 const urlFor = (name: string) => `postgres://${auth.user}:${auth.password}@127.0.0.1:${pgPort}/${name}`;
 const admin = new pg.Client({ connectionString: urlFor('postgres') });
 await admin.connect();
-for (const name of ['calvin_preview', 'calvin_scenarios']) await admin.query(`create database ${name}`);
+await admin.query('create database calvin_preview');
 await admin.end();
 await migrate(urlFor('calvin_preview'));
-await migrate(urlFor('calvin_scenarios'));
 
-const rt = await startRuntime(
-  { databaseUrl: urlFor('calvin_preview'), scenarioDatabaseUrl: urlFor('calvin_scenarios'), baseUrl },
-  seed,
-);
+const rt = await startRuntime({ databaseUrl: urlFor('calvin_preview'), baseUrl });
 const server = serve({ fetch: rt.fetch, hostname: host, port });
-console.log(`calvin preview: ${rt.startUrl}  (listening on ${host}:${port}; open it at exactly this address)`);
+console.log(`calvin preview: ${rt.startUrl}  (inbox and skip ahead at ${baseUrl}/preview; listening on ${host}:${port})`);
 
 let stopping = false;
 async function shutdown(): Promise<void> {
