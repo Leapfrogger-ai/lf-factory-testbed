@@ -79,6 +79,15 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   );
 
   const outer = new Hono();
+  // calvin's forms only post from the base URL (its csrf check), so a page reached at any other address
+  // (localhost, the machine's name) moves there first. A form already posted elsewhere goes to the home page.
+  const baseOrigin = new URL(baseUrl).origin;
+  outer.use('*', async (c, next) => {
+    const url = new URL(c.req.url);
+    if (url.origin === baseOrigin) return next();
+    const reading = c.req.method === 'GET' || c.req.method === 'HEAD';
+    return reading ? c.redirect(`${baseUrl}${url.pathname}${url.search}`, 302) : c.redirect(`${baseUrl}/`, 303);
+  });
   outer.use('/preview/*', responseHeaders());
   outer.post('/preview/*', csrf({ origin: baseUrl }));
   // Every page gets the preview's stylesheet; calvin's own pages also get one small link to the inbox, and nothing else.
