@@ -31,8 +31,9 @@ export function previewRoutes(rt: Runtime): Hono {
     else if (skip === '1d') await rt.clock.skip(24 * HOUR_MS);
     else if (skip === 'next') {
       const next = await nextEvent(rt.db, rt.clock.now());
-      // A second past it, so the timer has fired and its emails are in before the page reloads.
-      if (next) await rt.clock.skip(next.at.epochMilliseconds - rt.clock.now().epochMilliseconds + 1000);
+      // A second past it, so the timer has fired and its emails are in before the page reloads. An absolute target,
+      // so a second tap while this one runs finds itself already there.
+      if (next) await rt.clock.skipUntil(next.at.add({ seconds: 1 }));
     }
     return c.redirect('/preview', 303);
   });

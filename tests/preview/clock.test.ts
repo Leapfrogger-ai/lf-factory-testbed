@@ -35,6 +35,24 @@ test('skip(3_600_000) moves now() by an hour and calls sleep once with 3_600_000
   expect(Math.abs(clock.now().epochMilliseconds - before - HOUR)).toBeLessThan(50);
 });
 
+test('skipUntil tapped twice for the same moment moves time there once', async () => {
+  const start = Date.now();
+  const { source, sleeps } = fakeSource(start);
+  const clock = await createClock(source);
+  const target = Temporal.Instant.fromEpochMilliseconds(start + HOUR);
+  await Promise.all([clock.skipUntil(target), clock.skipUntil(target)]);
+  expect(sleeps.map((s) => s.ms)).toEqual([HOUR]);
+  expect(Math.abs(clock.now().epochMilliseconds - (start + HOUR))).toBeLessThan(50);
+});
+
+test('skipUntil a moment already passed does nothing', async () => {
+  const start = Date.now();
+  const { source, sleeps } = fakeSource(start);
+  const clock = await createClock(source);
+  await clock.skipUntil(Temporal.Instant.fromEpochMilliseconds(start - 1000));
+  expect(sleeps).toEqual([]);
+});
+
 test('two skips at once run one after the other', async () => {
   const { source, sleeps } = fakeSource(Date.now());
   const clock = await createClock(source);
