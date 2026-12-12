@@ -1,9 +1,14 @@
 # preview/
 
-Runs the real calvin app on fakes, so the operator can try a release on their phone before it's deployed (lf-factory idea 16, step A). Start it with `npm run preview`: `main.ts` (launcher), `runtime.ts` (app, worker and Temporal's time-skipping test server), `seed.ts` (a plan in every state), `scenarios/` (behaviour with no screen, with timelines), `views/` and `routes.ts` (the tour, outbox, metrics and controls under `/preview`).
+Runs calvin itself on fakes, so the operator can use a release end to end before it's deployed (lf-factory idea 16: a release is a sprint review of a slice). Start it with `npm run preview`. The address it prints is calvin's own home page.
 
-- It uses only the fakes in `tests/support/fakes.ts`. Don't write new fakes here.
-- It's never deployed and never imported by `src/`: the Dockerfile doesn't copy it, `.dockerignore` lists it, and its dependencies are devDependencies. `tests/guardrails-layout.test.ts` enforces this.
-- It needs no secret and never connects to a Temporal server on port 7233.
-- Each release extends this folder. There are no per-epic copies. Nothing it generates (database, screenshots, pages) is committed: the database lives in `.factory/`, and release notes and recordings go on the `preview-*` GitHub Release.
-- Its tests are in `tests/preview/`.
+- **Files:**
+  - `main.ts` launches it.
+  - `runtime.ts` holds the app, the worker and Temporal's time-skipping test server.
+  - `routes.ts` and `views.ts` serve `/preview`.
+- **What it adds:** only what's needed to use calvin without real accounts. That is an inbox (`/preview`, `/preview/inbox?to=`), where every email the fake mailer "sent" shows up with working links, and skip ahead (`POST /preview/clock`). calvin's own pages get one small corner link to the inbox and nothing else. Don't add tours, seeded data, scenarios or explanation pages.
+- **Fakes:** it uses only the fakes in `tests/support/fakes.ts`. Don't write new fakes here.
+- **Never deployed:** it is never imported by `src/`. The Dockerfile doesn't copy it, `.dockerignore` lists it, and its dependencies are devDependencies. `tests/guardrails-layout.test.ts` enforces this.
+- **No secrets:** it needs none, and it never connects to a Temporal server on port 7233.
+- **Nothing generated is committed:** the database lives in `.factory/` and starts empty on every run.
+- **Tests:** they are in `tests/preview/`.

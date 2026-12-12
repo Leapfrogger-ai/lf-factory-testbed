@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { assertNotDefaultTemporal, type Runtime } from '../../preview/runtime.ts';
-import { PREVIEW_BASE_URL, testRuntime } from './support.ts';
+import { PREVIEW_BASE_URL, sameOrigin, testRuntime } from './support.ts';
 
 let rt: Runtime;
 beforeAll(async () => {
@@ -11,8 +11,17 @@ afterAll(async () => {
 });
 
 const get = (path: string) => rt.fetch(new Request(`${PREVIEW_BASE_URL}${path}`));
+const post = (path: string) =>
+  rt.fetch(
+    new Request(`${PREVIEW_BASE_URL}${path}`, {
+      method: 'POST',
+      headers: { ...sameOrigin, Origin: PREVIEW_BASE_URL, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: '',
+    }),
+  );
 
-test('serves the real app', async () => {
+test("the start address is calvin's own home page", async () => {
+  expect(rt.startUrl).toBe(`${PREVIEW_BASE_URL}/`);
   const res = await get('/');
   expect(res.status).toBe(200);
   expect(await res.text()).toContain('Suggest a plan');
@@ -22,15 +31,27 @@ test('healthz is ok', async () => {
   expect(await (await get('/healthz')).text()).toBe('ok');
 });
 
-test('app pages carry the preview bar linking to the tour, outbox and scenarios', async () => {
+test('the show is gone: no tour pages, scenarios, metrics, outbox, switches or reset', async () => {
+  for (const path of ['/preview/scenarios', '/preview/metrics', '/preview/outbox']) {
+    expect((await get(path)).status, path).toBe(404);
+  }
+  for (const path of ['/preview/reset', '/preview/switches', '/preview/scenarios/whole-life']) {
+    expect((await post(path)).status, path).toBe(404);
+  }
+});
+
+test('an app page carries one quiet corner link to the inbox, and nothing else from the preview', async () => {
   const body = await (await get('/')).text();
-  const bar = body.slice(body.indexOf('<nav class="preview-bar"'), body.indexOf('</nav>', body.indexOf('preview-bar')));
-  expect(bar).toContain('href="/preview"');
-  expect(bar).toContain('href="/preview/outbox"');
-  expect(bar).toContain('href="/preview/scenarios"');
-  expect(bar).not.toContain('style=');
-  expect(bar).not.toContain('<script');
+  expect(body.match(/class="preview-corner"/g)).toHaveLength(1);
+  expect(body).toMatch(/<a class="preview-corner" href="\/preview"[^>]*>Inbox · 0<\/a>/);
   expect(body).toContain('/preview/static/preview.css');
+  expect(body).not.toContain('preview-bar');
+  expect(body).not.toContain('<form method="post" action="/preview');
+});
+
+test('the corner link is not added to non-HTML responses', async () => {
+  const css = await get('/static/app.css');
+  expect(await css.text()).not.toContain('preview-corner');
 });
 
 test('refuses a Temporal address on port 7233', () => {
@@ -43,17 +64,14 @@ test('its own Temporal test server is not on port 7233', () => {
   expect(rt.temporalAddress.endsWith(':7233')).toBe(false);
 });
 
-test('a POST from another origin is 403', async () => {
+test('a POST from another origin gets a page naming the right address', async () => {
   const res = await rt.fetch(
-    new Request(`${PREVIEW_BASE_URL}/p/x/commit`, {
+    new Request(`${PREVIEW_BASE_URL}/preview/clock`, {
       method: 'POST',
       headers: { Origin: 'http://192.168.86.20:8090', 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'name=A&email=a%40x.test',
+      body: 'skip=1h',
     }),
   );
   expect(res.status).toBe(403);
-});
-
-test("the start URL is the base URL's /preview", () => {
-  expect(rt.startUrl).toBe(`${PREVIEW_BASE_URL}/preview`);
+  expect(await res.text()).toContain(`${PREVIEW_BASE_URL}/`);
 });
