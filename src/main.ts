@@ -20,14 +20,15 @@ try {
 const { db, pool } = createDb(config.databaseUrl);
 const client = await connectTemporalClient();
 const sendEmail = createSendEmail({ resend: new Resend(config.resendApiKey), from: config.emailFrom });
-const worker = await startWorker({ db, sendEmail, baseUrl: config.baseUrl });
+const now = () => Temporal.Now.instant();
+const worker = await startWorker({ db, sendEmail, baseUrl: config.baseUrl, now });
 
 const anthropic = new Anthropic({ apiKey: config.anthropicApiKey, timeout: 20_000, maxRetries: 0 });
 
 const app = createApp(
   {
     db,
-    now: () => Temporal.Now.instant(),
+    now,
     suggestPlanCall: createSuggestPlanCall(anthropic),
     sendEmail,
     planWorkflows: createPlanWorkflows(client),

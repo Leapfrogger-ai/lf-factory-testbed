@@ -15,7 +15,7 @@ async function setup(overrides: Record<string, string> = {}) {
   const deps = testDeps();
   const published = await publishPlan(deps, overrides);
   const { plan, commit } = await loadSendTarget(db, published.planId);
-  const send = () => sendOnce({ db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL }, 'manage_link', plan, commit);
+  const send = () => sendOnce({ db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL, now: deps.now }, 'manage_link', plan, commit);
   return { deps, published, plan, commit, send };
 }
 
@@ -41,12 +41,12 @@ describe('sendOnce manage_link', () => {
   });
 
   it('treats a rejected idempotency key as already sent and marks the ledger row sent', async () => {
-    const { published, plan, commit } = await setup();
+    const { deps, published, plan, commit } = await setup();
     const conflict = async (): Promise<{ id: string }> => {
       throw new Error('Resend send failed: invalid_idempotent_request (409)');
     };
 
-    await sendOnce({ db, sendEmail: conflict, baseUrl: TEST_BASE_URL }, 'manage_link', plan, commit);
+    await sendOnce({ db, sendEmail: conflict, baseUrl: TEST_BASE_URL, now: deps.now }, 'manage_link', plan, commit);
 
     const rows = await db.select().from(emailSends);
     expect(rows).toHaveLength(1);
@@ -58,13 +58,13 @@ describe('sendOnce manage_link', () => {
   });
 
   it('still fails on any other send error and leaves the row unsent', async () => {
-    const { plan, commit } = await setup();
+    const { deps, plan, commit } = await setup();
     const broken = async (): Promise<{ id: string }> => {
       throw new Error('Resend send failed: validation_error (422)');
     };
 
     await expect(
-      sendOnce({ db, sendEmail: broken, baseUrl: TEST_BASE_URL }, 'manage_link', plan, commit),
+      sendOnce({ db, sendEmail: broken, baseUrl: TEST_BASE_URL, now: deps.now }, 'manage_link', plan, commit),
     ).rejects.toThrow('validation_error');
 
     const rows = await db.select().from(emailSends);
@@ -104,6 +104,18 @@ describe('sendOnce manage_link', () => {
     expect(attempts).toHaveLength(2);
     expect(attempts[1]).toEqual(attempts[0]);
     expect(deps.fakes.email.calls).toHaveLength(1);
+  });
+
+  it("stamps the ledger row and its email.sent event with deps.now, not the database's clock", async () => {
+    const { deps, send } = await setup();
+
+    await send();
+
+    const at = new Date(deps.now().epochMilliseconds).toISOString();
+    const [row] = await db.select().from(emailSends);
+    expect([row?.createdAt.toISOString(), row?.sentAt?.toISOString()]).toEqual([at, at]);
+    const [sent] = await db.select().from(events).where(eq(events.type, 'email.sent'));
+    expect(sent?.createdAt.toISOString()).toBe(at);
   });
 
   it('two concurrent calls for one commit record one row and one email.sent event', async () => {

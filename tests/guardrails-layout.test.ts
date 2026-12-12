@@ -22,6 +22,12 @@ test('the check catches a planted import', () => {
   ).toEqual(['src/web/x.ts: ../../tests/support/fakes.ts', 'src/y.ts: ../preview/seed.ts']);
 });
 
+test("app code stamps times with its own clock, never Postgres now() or a column default", () => {
+  // deps.now is the one clock (CODING_STANDARDS: boundaries through deps), so time-controlled runs stay consistent.
+  const wallClock = /sql`now\(\)`|defaultNow\(|\$onUpdate\(/;
+  expect(srcFiles.filter((f) => wallClock.test(f.text)).map((f) => f.file)).toEqual([]);
+});
+
 test('the image copies only the package files, drizzle, public and src', () => {
   const sources = readFileSync('Dockerfile', 'utf8')
     .split('\n')

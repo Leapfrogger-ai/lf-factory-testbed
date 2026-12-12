@@ -1,7 +1,7 @@
 import { ApplicationFailure } from '@temporalio/activity';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emailSends, events } from '../db/schema.ts';
+import { emailSends, events, plans } from '../db/schema.ts';
 import { callOff, commit, loadPlan, loadSendTargets, withdraw } from '../domain/plans.ts';
 import { commitFormSchema } from '../web/forms.ts';
 import { publishPlan, TEST_BASE_URL, testDeps } from '../../tests/support/builders.ts';
@@ -22,7 +22,7 @@ async function setup(others: [string, string][], minimum = '3') {
   for (const [name, email] of others) await commit(deps, published.publicToken, form(name, email));
   const plan = await loadPlan(db, published.manageToken);
   const withdrawTokens = plan!.commits.filter((c) => !c.isCreator).map((c) => c.withdrawToken);
-  const activities = createActivities({ db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL });
+  const activities = createActivities({ db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL, now: deps.now });
   return { deps, published, withdrawTokens, activities };
 }
 
@@ -354,7 +354,7 @@ describe('reminders', () => {
       }
       return deps.sendEmail(payload, key);
     };
-    const activities = createActivities({ db, sendEmail: refuseMiaConfirmed, baseUrl: TEST_BASE_URL });
+    const activities = createActivities({ db, sendEmail: refuseMiaConfirmed, baseUrl: TEST_BASE_URL, now: deps.now });
 
     await activities.sendToCommitters(published.planId, 'reminder_24h');
 
@@ -452,6 +452,17 @@ describe('resolveDeadline', () => {
     expect(await activities.resolveDeadline(published.planId)).toBe('called_off');
   });
 
+  it('stamps the call-off with its own clock, which may be async', async () => {
+    const { deps, published } = await setup([['Mia', 'mia@example.test']]);
+    const at = Temporal.Instant.from('2026-11-12T06:00:05Z');
+    const activities = createActivities({ db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL, now: async () => at });
+
+    await activities.resolveDeadline(published.planId);
+
+    const [row] = await db.select({ calledOffAt: plans.calledOffAt }).from(plans).where(eq(plans.id, published.planId));
+    expect(row?.calledOffAt?.toISOString()).toBe(new Date(at.epochMilliseconds).toISOString());
+  });
+
   it('returns confirmed for a plan that confirmed through commit', async () => {
     const { published, activities } = await setup([
       ['Mia', 'mia@example.test'],
@@ -545,6 +556,7 @@ describe('a committer whose send fails non-retryably', () => {
     const activities = createActivities({
       db,
       baseUrl: TEST_BASE_URL,
+      now: deps.now,
       sendEmail: async () => {
         throw ApplicationFailure.retryable('x', 'ResendError');
       },
@@ -611,6 +623,7 @@ describe('sendCheckIn', () => {
     const flaky = createActivities({
       db,
       baseUrl: TEST_BASE_URL,
+      now: deps.now,
       sendEmail: async (payload, key) => {
         if (!failed) {
           failed = true;

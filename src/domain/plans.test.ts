@@ -181,7 +181,7 @@ describe('loadPublicPlan', () => {
     expect(await loadManagePlan(db, byCreator.manageToken)).toMatchObject({ calledOffReason: 'creator', creatorName: 'Ana Ruiz' });
 
     const byDeadline = await publishPlan(deps, { name: 'Ana Ruiz', email: 'ana@example.test' });
-    await resolveDeadline(db, byDeadline.planId);
+    await resolveDeadline(db, byDeadline.planId, deps.now());
     expect(await loadPublicPlan(db, byDeadline.publicToken)).toMatchObject({ state: 'called_off', calledOffReason: 'deadline' });
   });
 
@@ -606,7 +606,7 @@ describe('resolveDeadline', () => {
     const deps = testDeps();
     const { planId, manageToken } = await planWith(deps, [['Mia Chen', 'mia@example.test']]);
 
-    const result = await resolveDeadline(db, planId);
+    const result = await resolveDeadline(db, planId, deps.now());
 
     expect(result).toEqual({ state: 'called_off' });
     const plan = await loadPlan(db, manageToken);
@@ -624,7 +624,7 @@ describe('resolveDeadline', () => {
       ['Raj Patel', 'raj@example.test'],
     ]);
 
-    const result = await resolveDeadline(db, planId);
+    const result = await resolveDeadline(db, planId, deps.now());
 
     expect(result).toEqual({ state: 'confirmed' });
     const plan = await loadPlan(db, manageToken);
@@ -640,7 +640,7 @@ describe('resolveDeadline', () => {
     const plan = await loadPlan(db, manageToken);
     await withdraw(deps, plan!.commits.find((c) => !c.isCreator)!.withdrawToken);
 
-    await resolveDeadline(db, planId);
+    await resolveDeadline(db, planId, deps.now());
 
     expect((await loadPlan(db, manageToken))?.events).toContainEqual({
       type: 'plan.called_off',
@@ -652,7 +652,7 @@ describe('resolveDeadline', () => {
     const deps = testDeps();
     const { planId, manageToken } = await planWith(deps, []);
 
-    await resolveDeadline(db, planId);
+    await resolveDeadline(db, planId, deps.now());
 
     expect((await loadPlan(db, manageToken))?.events).toContainEqual({
       type: 'plan.called_off',
@@ -663,9 +663,9 @@ describe('resolveDeadline', () => {
   it('a second call leaves the called-off plan alone', async () => {
     const deps = testDeps();
     const { planId, manageToken } = await planWith(deps, [['Mia Chen', 'mia@example.test']]);
-    await resolveDeadline(db, planId);
+    await resolveDeadline(db, planId, deps.now());
 
-    const result = await resolveDeadline(db, planId);
+    const result = await resolveDeadline(db, planId, deps.now());
 
     expect(result).toEqual({ state: 'called_off' });
     const plan = await loadPlan(db, manageToken);

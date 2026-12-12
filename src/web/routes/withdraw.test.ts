@@ -205,7 +205,7 @@ describe('the withdraw link in other situations', () => {
 
   it('a called-off plan reads nothing to withdraw from, with no button (AC8)', async () => {
     const { deps, app, published, miaToken } = await pageWith();
-    await resolveDeadline(deps.db, published.planId);
+    await resolveDeadline(deps.db, published.planId, deps.now());
 
     const res = await app.request(`/w/${miaToken}`);
 

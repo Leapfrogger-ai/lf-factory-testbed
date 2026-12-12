@@ -24,7 +24,7 @@ export const suggestions = pgTable('suggestions', {
   minimum: integer(),
   commitDeadlineAt: instant('commit_deadline_at'),
   latencyMs: integer().notNull(),
-  createdAt: instant('created_at').notNull().defaultNow(),
+  createdAt: instant('created_at').notNull(),
 }, (t) => [
   index('idx_suggestions_previous_suggestion_id').on(t.previousSuggestionId),
   check('suggestions_city_check', sql`char_length(${t.city}) BETWEEN 1 AND 60`),
@@ -62,7 +62,7 @@ export const plans = pgTable('plans', {
   confirmedAt: instant('confirmed_at'),
   calledOffAt: instant('called_off_at'),
   calledOffReason: text({ enum: ['deadline', 'creator'] }),
-  createdAt: instant('created_at').notNull().defaultNow(),
+  createdAt: instant('created_at').notNull(),
 }, (t) => [
   index('idx_plans_suggestion_id').on(t.suggestionId),
   index('idx_plans_from_plan_id').on(t.fromPlanId),
@@ -94,8 +94,8 @@ export const commits = pgTable('commits', {
   isCreator: boolean().notNull().default(false),
   withdrawToken: text().notNull().unique('commits_withdraw_token_key'),
   withdrawnAt: instant('withdrawn_at'),
-  createdAt: instant('created_at').notNull().defaultNow(),
-  updatedAt: instant('updated_at').notNull().defaultNow().$onUpdate(() => new Date()),
+  createdAt: instant('created_at').notNull(),
+  updatedAt: instant('updated_at').notNull(),
 }, (t) => [
   unique('commits_plan_id_email_normalized_key').on(t.planId, t.emailNormalized),
   uniqueIndex('commits_one_creator_per_plan').on(t.planId).where(sql`${t.isCreator}`),
@@ -110,7 +110,7 @@ export const emailSends = pgTable('email_sends', {
   commitId: uuid().notNull().references(() => commits.id, { onDelete: 'cascade' }),
   kind: text({ enum: ['manage_link', 'confirmed', 'reminder_24h', 'reminder_morning', 'not_this_time', 'check_in'] }).notNull(),
   resendId: text(),
-  createdAt: instant('created_at').notNull().defaultNow(),
+  createdAt: instant('created_at').notNull(),
   sentAt: instant('sent_at'),
 }, (t) => [
   primaryKey({ columns: [t.commitId, t.kind] }),
@@ -123,7 +123,7 @@ export const checkInAnswers = pgTable('check_in_answers', {
   planId: uuid().notNull().references(() => plans.id, { onDelete: 'cascade' }),
   question: text({ enum: ['happened', 'attended'] }).notNull(),
   answer: boolean().notNull(),
-  answeredAt: instant('answered_at').notNull().defaultNow(),
+  answeredAt: instant('answered_at').notNull(),
 }, (t) => [
   primaryKey({ columns: [t.planId, t.question] }),
   check('check_in_answers_question_check', sql`${t.question} IN ('happened', 'attended')`),
@@ -135,7 +135,7 @@ export const events = pgTable('events', {
   commitId: uuid().references(() => commits.id, { onDelete: 'cascade' }),
   type: text({ enum: ['plan.published', 'commit.added', 'commit.withdrawn', 'plan.confirmed', 'plan.called_off', 'email.sent', 'check_in.answered'] }).notNull(),
   data: jsonb().$type<EventData['data']>().notNull().default(sql`'{}'::jsonb`),
-  createdAt: instant('created_at').notNull().defaultNow(),
+  createdAt: instant('created_at').notNull(),
 }, (t) => [
   index('idx_events_plan_id_created_at').on(t.planId, t.createdAt),
   index('idx_events_commit_id').on(t.commitId),

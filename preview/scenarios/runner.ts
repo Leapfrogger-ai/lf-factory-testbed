@@ -100,7 +100,7 @@ export function createScenarioRunner(rt: Pick<Runtime, 'scenarioDatabaseUrl' | '
       }
     };
 
-    const real = createActivities({ db, sendEmail: outbox.send, baseUrl: rt.baseUrl });
+    const real = createActivities({ db, sendEmail: outbox.send, baseUrl: rt.baseUrl, now: serverNow(env) });
     const activities = Object.fromEntries(
       Object.entries(real).map(([name, fn]) => [
         name,

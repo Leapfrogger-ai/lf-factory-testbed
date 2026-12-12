@@ -172,7 +172,7 @@ async function startSession(db: Db, baseUrl: string): Promise<Session> {
     connection: env.nativeConnection,
     taskQueue: TASK_QUEUE,
     workflowsPath,
-    activities: createActivities({ db, sendEmail: outbox.send, baseUrl }),
+    activities: createActivities({ db, sendEmail: outbox.send, baseUrl, now: serverNow(env) }),
   });
   const workerDone = worker.run();
   const app = createApp(

@@ -1,16 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { loadClientConnectConfig } from '@temporalio/envconfig';
 import { NativeConnection, Worker } from '@temporalio/worker';
-import type { Db } from '../db/client.ts';
-import type { SendEmail } from '../email/send-email.ts';
+import type { SendDeps } from '../email/send.ts';
 import { createActivities } from './activities.ts';
 import { TASK_QUEUE } from './client.ts';
 
-export async function startWorker(deps: {
-  db: Db;
-  sendEmail: SendEmail;
-  baseUrl: string;
-}): Promise<{ run(): Promise<void>; shutdown(): void }> {
+export async function startWorker(deps: SendDeps): Promise<{ run(): Promise<void>; shutdown(): void }> {
   const { connectionOptions, namespace } = loadClientConnectConfig();
   const connection = await NativeConnection.connect(connectionOptions);
   const worker = await Worker.create({

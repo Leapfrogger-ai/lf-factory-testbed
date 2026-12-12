@@ -26,7 +26,7 @@ export async function recordSuggestion(
   result: SuggestResult,
   previousSuggestionId: string | null = null,
 ): Promise<string> {
-  const base = { ...input, latencyMs: result.latencyMs, previousSuggestionId };
+  const base = { ...input, latencyMs: result.latencyMs, previousSuggestionId, createdAt: new Date(deps.now().epochMilliseconds) };
   const values =
     result.outcome === 'ok'
       ? {

@@ -1,8 +1,7 @@
 import { ApplicationFailure } from '@temporalio/activity';
 import type { Db } from '../db/client.ts';
 import { loadSendTargets, resolveDeadline } from '../domain/plans.ts';
-import type { SendEmail } from '../email/send-email.ts';
-import { sendOnce, type EmailKind } from '../email/send.ts';
+import { sendOnce, type EmailKind, type SendDeps } from '../email/send.ts';
 import { log } from '../log.ts';
 
 export type Activities = ReturnType<typeof createActivities>;
@@ -32,7 +31,6 @@ async function sendOrSkip(planId: string, kind: EmailKind, send: () => Promise<v
   }
 }
 
-type SendDeps = Parameters<typeof sendOnce>[0];
 type SendPlan = Parameters<typeof sendOnce>[2];
 type SendCommit = Parameters<typeof sendOnce>[3];
 type SendCommits = Parameters<typeof sendOnce>[4];
@@ -51,10 +49,11 @@ async function sendWithPrerequisite(
   await sendOnce(deps, kind, plan, commit, commits);
 }
 
-export function createActivities(deps: { db: Db; sendEmail: SendEmail; baseUrl: string }) {
+/** `deps.now` is the clock activities stamp times with: the real one in production, the test server's in the preview. */
+export function createActivities(deps: SendDeps) {
   return {
     async resolveDeadline(planId: string): Promise<'open' | 'confirmed' | 'called_off'> {
-      const { state } = await resolveDeadline(deps.db, planId);
+      const { state } = await resolveDeadline(deps.db, planId, await deps.now());
       return state;
     },
 

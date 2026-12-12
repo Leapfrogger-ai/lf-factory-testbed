@@ -44,7 +44,7 @@ async function seed(deps: ReturnType<typeof testDeps>) {
   if (suggestion?.outcome !== 'ok') throw new Error('expected an ok suggestion');
   await publishPlan(deps, fromSuggestion, suggestion);
   const second = await publishPlan(deps);
-  await resolveDeadline(db, second.planId);
+  await resolveDeadline(db, second.planId, deps.now());
 }
 
 describe('trial metric queries', () => {
@@ -106,7 +106,7 @@ describe('trial metric queries', () => {
     await recordCheckInAnswer(deps, view.checkInToken, 'happened', true);
     await recordCheckInAnswer(deps, view.checkInToken, 'attended', false);
     const second = await publishPlan(deps);
-    await resolveDeadline(db, second.planId);
+    await resolveDeadline(db, second.planId, deps.now());
 
     const rows = await runQuery(db, 'creator_attended');
 
@@ -119,13 +119,13 @@ describe('trial metric queries', () => {
 
   it('emails per kind match the emails sent (AC4)', async () => {
     const deps = testDeps();
-    const sendDeps = { db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL };
+    const sendDeps = { db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL, now: deps.now };
     const activities = createActivities(sendDeps);
     const first = await publishPlan(deps, { name: 'Ana', email: 'ana@example.test' });
     await commit(deps, first.publicToken, commitFormSchema.parse({ name: 'Mia', email: 'mia@example.test' }));
     await commit(deps, first.publicToken, commitFormSchema.parse({ name: 'Raj', email: 'raj@example.test' }));
     const second = await publishPlan(deps);
-    await resolveDeadline(db, second.planId);
+    await resolveDeadline(db, second.planId, deps.now());
 
     for (const planId of [first.planId, second.planId]) {
       const target = await loadSendTarget(db, planId);
@@ -154,7 +154,7 @@ describe('trial metric queries', () => {
 
   it("lists one event of each type over a plan's life, each with a timestamp (AC6)", async () => {
     const deps = testDeps();
-    const sendDeps = { db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL };
+    const sendDeps = { db, sendEmail: deps.sendEmail, baseUrl: TEST_BASE_URL, now: deps.now };
     const first = await publishPlan(deps, { name: 'Ana', email: 'ana@example.test' });
     await commit(deps, first.publicToken, commitFormSchema.parse({ name: 'Mia', email: 'mia@example.test' }));
     await commit(deps, first.publicToken, commitFormSchema.parse({ name: 'Raj', email: 'raj@example.test' }));
