@@ -49,6 +49,14 @@ test('/preview shows the preview time, the skip controls and a way back to calvi
   expect(body).not.toContain('preview-corner');
 });
 
+test("the preview's pages load its stylesheet in the head", async () => {
+  for (const path of ['/preview', '/preview/inbox?to=x%40example.test']) {
+    const body = await page(path);
+    const head = body.slice(0, body.indexOf('</head>'));
+    expect(head, path).toContain('<link rel="stylesheet" href="/preview/static/preview.css" />');
+  }
+});
+
 test('with no plan ahead there is no "next thing" to skip to', async () => {
   const body = await page('/preview');
   expect(body).not.toContain('value="next"');

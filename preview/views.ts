@@ -10,9 +10,11 @@ export const PREVIEW_EMAIL_FROM = 'calvin <plans@send.calvin.example>';
 const inboxHref = (to: string) => `/preview/inbox?to=${encodeURIComponent(to)}`;
 const emails = (n: number) => (n === 1 ? '1 email' : `${n} emails`);
 
+export const PREVIEW_STYLESHEET = '<link rel="stylesheet" href="/preview/static/preview.css" />';
+
 /** The one thing the preview adds to calvin's own pages: a small link in the corner to the inbox. */
 export function cornerHtml(count: number): string {
-  return `<link rel="stylesheet" href="/preview/static/preview.css" /><a class="preview-corner" href="/preview">Inbox · ${count}</a>`;
+  return `<a class="preview-corner" href="/preview">Inbox · ${count}</a>`;
 }
 
 /** The preview's page: its time, skip ahead, and everyone with mail. */

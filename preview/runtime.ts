@@ -16,7 +16,7 @@ import { createClock, serverNow, type PreviewClock } from './clock.ts';
 import { createOutbox } from './outbox.ts';
 import { previewRoutes } from './routes.ts';
 import { previewSuggest } from './suggest.ts';
-import { cornerHtml, wrongAddressPage } from './views.ts';
+import { cornerHtml, PREVIEW_STYLESHEET, wrongAddressPage } from './views.ts';
 
 export type RuntimeOptions = { databaseUrl: string; baseUrl: string };
 
@@ -81,15 +81,16 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   const outer = new Hono();
   outer.use('/preview/*', responseHeaders());
   outer.post('/preview/*', csrf({ origin: baseUrl }));
-  // calvin's own pages get one small link to the inbox; nothing else of the preview's goes on them.
+  // Every page gets the preview's stylesheet; calvin's own pages also get one small link to the inbox, and nothing else.
   outer.use('*', async (c, next) => {
     await next();
-    if (c.req.path === '/preview' || c.req.path.startsWith('/preview/')) return;
     if (!c.res.headers.get('Content-Type')?.startsWith('text/html')) return;
-    const body = await c.res.text();
+    const ours = c.req.path === '/preview' || c.req.path.startsWith('/preview/');
+    let body = (await c.res.text()).replace('</head>', `${PREVIEW_STYLESHEET}</head>`);
+    if (!ours) body = body.replace('</body>', `${cornerHtml(outbox.count())}</body>`);
     const headers = new Headers(c.res.headers);
     headers.delete('Content-Length');
-    c.res = new Response(body.replace('</body>', `${cornerHtml(outbox.count())}</body>`), { status: c.res.status, headers });
+    c.res = new Response(body, { status: c.res.status, headers });
   });
   outer.onError((err, c) => {
     const status = err instanceof HTTPException ? err.status : 500;
