@@ -33,6 +33,18 @@ async function rows(query: ReturnType<typeof sql>) {
 
 const form = (name: string, email: string) => commitFormSchema.parse({ name, email });
 
+describe('the schema still accepts the previous release', () => {
+  // Migrations run before a new version starts, and the old version serves until the new one is healthy (ADR 0006);
+  // a rollback restores old code over the new schema. The old code gives no times, so the defaults must stay until a
+  // later release drops them.
+  it('a row inserted without a time, as the previous release does, still gets one', async () => {
+    const result = await db.execute(sql`
+      insert into suggestions (city, area, time_window, outcome, failure_reason, latency_ms)
+      values ('Oakland', 'Rockridge', 'soon', 'failed', 'timeout', 1) returning created_at`);
+    expect(result.rows[0]?.created_at).not.toBeNull();
+  });
+});
+
 describe('times stored by the domain come from deps.now', () => {
   it('publish and commit stamp the plan, commits and events at deps.now', async () => {
     const clock = clockAt(T0);
