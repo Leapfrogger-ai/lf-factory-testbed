@@ -8,13 +8,6 @@
       "when": 1793213741097,
       "tag": "0000_crazy_vermin",
       "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1797050755498,
-      "tag": "0001_app_clock",
-      "breakpoints": true
     }
   ]
 }
