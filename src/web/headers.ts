@@ -2,7 +2,9 @@ import type { MiddlewareHandler } from 'hono';
 import { NONCE, secureHeaders } from 'hono/secure-headers';
 
 const secure = secureHeaders({
-  referrerPolicy: 'no-referrer',
+  // same-origin, not no-referrer: under no-referrer browsers post forms with "Origin: null", which the csrf check
+  // rejects whenever Sec-Fetch-Site is missing too. Other sites still never see a URL (ADR 0007).
+  referrerPolicy: 'same-origin',
   contentSecurityPolicy: {
     defaultSrc: ["'self'"],
     scriptSrc: ["'self'", NONCE],

@@ -28,7 +28,7 @@ describe('response headers', () => {
   it('sets the spec section 2 headers and noindex on a 404', async () => {
     const res = await appUnderTest().request('/nope');
     expect(res.status).toBe(404);
-    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(res.headers.get('referrer-policy')).toBe('same-origin');
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     const csp = res.headers.get('content-security-policy') ?? '';
