@@ -75,3 +75,44 @@ test('a POST from another origin gets a page naming the right address', async ()
   expect(res.status).toBe(403);
   expect(await res.text()).toContain(`${PREVIEW_BASE_URL}/`);
 });
+
+test('a page opened at any other address moves to the base URL, keeping its path and query', async () => {
+  for (const other of ['http://localhost:8090', 'http://rodbot1:8090', 'http://127.0.0.1:8090']) {
+    const res = await rt.fetch(new Request(`${other}/p/abc?x=1`));
+    expect(res.status, other).toBe(302);
+    expect(res.headers.get('Location'), other).toBe(`${PREVIEW_BASE_URL}/p/abc?x=1`);
+  }
+});
+
+test('the home page and the inbox also move to the base URL before any form is shown', async () => {
+  for (const path of ['/', '/preview', '/preview/inbox?to=mia%40example.com']) {
+    const res = await rt.fetch(new Request(`http://localhost:8090${path}`));
+    expect(res.status, path).toBe(302);
+    expect(res.headers.get('Location'), path).toBe(`${PREVIEW_BASE_URL}${path}`);
+    expect(await res.text(), path).not.toContain('<form');
+  }
+});
+
+test('a form posted from the base URL with only an Origin header, as a browser does over http, is accepted', async () => {
+  const res = await rt.fetch(
+    new Request(`${PREVIEW_BASE_URL}/preview/clock`, {
+      method: 'POST',
+      headers: { Origin: PREVIEW_BASE_URL, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'skip=1h',
+    }),
+  );
+  expect(res.status).toBe(303);
+  expect(res.headers.get('Location')).toBe('/preview');
+});
+
+test('a form posted at another address is sent to the home page at the base URL, not rejected', async () => {
+  const res = await rt.fetch(
+    new Request('http://localhost:8090/suggest', {
+      method: 'POST',
+      headers: { Origin: 'http://localhost:8090', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'text=coffee',
+    }),
+  );
+  expect(res.status).toBe(303);
+  expect(res.headers.get('Location')).toBe(`${PREVIEW_BASE_URL}/`);
+});
