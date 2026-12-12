@@ -8,7 +8,7 @@ Runs calvin itself on fakes, so the operator can use a release end to end before
   - `routes.ts` and `views.ts` serve `/preview`.
 - **What it adds:** only what's needed to use calvin without real accounts. That is an inbox (`/preview`, `/preview/inbox?to=`), where every email the fake mailer "sent" shows up with working links, and skip ahead (`POST /preview/clock`). calvin's own pages get one small corner link to the inbox and nothing else. Don't add tours, seeded data, scenarios or explanation pages.
 - **Fakes:** it uses only the fakes in `tests/support/fakes.ts`. Don't write new fakes here.
-- **Never deployed:** it is never imported by `src/`. The Dockerfile doesn't copy it, `.dockerignore` lists it, and its dependencies are devDependencies. `tests/guardrails-layout.test.ts` enforces this.
+- **Never shipped:** it's never deployed and never imported by `src/`. The Dockerfile doesn't copy it, `.dockerignore` lists it, and its dependencies are devDependencies. `tests/guardrails-layout.test.ts` enforces this.
 - **No secrets:** it needs none, and it never connects to a Temporal server on port 7233.
 - **Nothing generated is committed:** the database lives in `.factory/` and starts empty on every run.
 - **Tests:** they are in `tests/preview/`.
