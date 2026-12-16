@@ -51,6 +51,18 @@ No test is written at a seam this table doesn't name. `src/main.ts`, `src/config
 
 There are no end-to-end tests at poc. The trial itself is the end-to-end check.
 
+**Added after calvin-6 (the factory's proof on the running app):** the browser tests in `tests/e2e/` (today `forms-in-browser.test.ts`, every form from a real Chromium) run only under `browser_test`, never under `test`, because the factory's sessions have no browser. `vitest.config.ts` excludes `tests/e2e/**`; `vitest.e2e.config.ts` includes only it.
+
+---
+
+## Proof kinds
+
+How a user-facing acceptance criterion is shown true on the running app (the preview, `preview/main.ts`, on fakes; `docs/verify-app/SKILL.md` says how). A criterion ends with exactly one `(proof: <kind>)` suffix, with no trailing punctuation; one without a suffix is `test only`.
+
+- `browser run`: a real Chromium presses it, on the running app at `http://calvin.test:8090`
+- `email followed`: the fake mailer's message is read in the preview's outbox (`/preview`), and its link opened in the browser
+- `test only`: not user-facing, so the author's tests are the proof
+
 Where tests sit: unit tests next to their source as `*.test.ts`. Integration tests for Plan operations, Send ledger and Routes also sit next to their source (`plans.test.ts`, `send.test.ts`, `routes/plan.test.ts`). Plan workflow tests sit in `tests/workflow/*.test.ts`. Shared test helpers sit in `tests/support/`, recorded responses in `tests/fixtures/`.
 
 ---
@@ -118,7 +130,11 @@ Rules for reviewers:
 |---------|---------------|
 | test | `npx vitest run` |
 | build | `npx tsc --noEmit` |
-| setup | `if [ -f package-lock.json ]; then npm ci; fi` |
+| setup | `sh scripts/verify-box/setup.sh` |
+| browser_test | `sh scripts/verify-box/browser-test.sh` |
+| proof | `sh scripts/verify-box/proof.sh` |
+
+**Since the proof harness (after calvin-6):** `setup` still runs `npm ci` when `package-lock.json` exists. In the factory's verify box (its cache mounted read-write at `/cache` during Prepare) it first installs the pinned Node 26.15.0 into the cache (downloaded from nodejs.org and checked against its published SHA-256), runs `npm ci` with npm's cache in the cache, and fetches Temporal's test server there, because the box's Verify step has no internet. `browser_test` and `proof` put the cache's Node first on `PATH` when it is there and copy the test server to a writable temp folder; elsewhere they use the Node on `PATH` (Node 26). `browser_test` runs only `tests/e2e/` and takes Chrome or Chromium from `CHROME_PATH`. `proof` starts the preview at `http://calvin.test:8090`; given a script, it runs the script against a fresh preview and stops it (`docs/verify-app/SKILL.md`).
 
 - `test` runs every unit and integration test once and exits non-zero on any failure. It needs `setup` to have run.
 - `build` is the type check, since Node runs `.ts` directly.
@@ -132,7 +148,9 @@ The same three, written to `.factory.toml` at the repo root (the factory reads t
 [commands]
 test = "npx vitest run"
 build = "npx tsc --noEmit"
-setup = "if [ -f package-lock.json ]; then npm ci; fi"
+setup = "sh scripts/verify-box/setup.sh"
+browser_test = "sh scripts/verify-box/browser-test.sh"
+proof = "sh scripts/verify-box/proof.sh"
 ```
 
 ---
@@ -142,8 +160,9 @@ setup = "if [ -f package-lock.json ]; then npm ci; fi"
 | Check | Blocks a merge | Command |
 |-------|----------------|---------|
 | Tests | yes | `npx vitest run` |
+| Browser tests | yes | `sh scripts/verify-box/browser-test.sh` (the runner's Chrome) |
 | Type check | yes | `npx tsc --noEmit` |
 | Secret scan | yes | `gitleaks git --redact --exit-code 1` (the gitleaks CLI, not gitleaks-action) |
 | Lint | no (no linter at poc) | — |
 
-One GitHub Actions job, `ci` in `.github/workflows/ci.yml`, runs on every pull request to `main`. It runs on `ubuntu-latest` (x86_64; the time-skipping server doesn't run on ARM) with Node 26 and no Postgres service: the tests start their own, as they do in a worktree. It checks out with full history (`fetch-depth: 0`) so gitleaks can scan the PR's commits. Its steps are `gitleaks git --redact --exit-code 1`, `npm ci`, `npx tsc --noEmit` and `npx vitest run`, with `FACTORY_DB_NAME=calvin_test`. No secrets are set in CI. It must finish within 5 minutes. The `standards` stage turns this into the guardrails story.
+One GitHub Actions job, `ci` in `.github/workflows/ci.yml`, runs on every pull request to `main`. It runs on `ubuntu-latest` (x86_64; the time-skipping server doesn't run on ARM) with Node 26 and no Postgres service: the tests start their own, as they do in a worktree. It checks out with full history (`fetch-depth: 0`) so gitleaks can scan the PR's commits. Its steps are `gitleaks git --redact --exit-code 1`, `npm ci`, `npx tsc --noEmit`, `npx vitest run` and `sh scripts/verify-box/browser-test.sh` (with the runner's Chrome), with `FACTORY_DB_NAME=calvin_test`. No secrets are set in CI. It must finish within 5 minutes. The `standards` stage turns this into the guardrails story.

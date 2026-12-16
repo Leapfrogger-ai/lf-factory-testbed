@@ -4,7 +4,11 @@ project = "Leapfrogger-ai/1"
 [commands]
 test = "npx vitest run"
 build = "npx tsc --noEmit"
-setup = "if [ -f package-lock.json ]; then npm ci; fi"
+# setup: in the verify box's Prepare it also installs the pinned Node 26 and Temporal's test
+# server into the box's cache; browser_test and proof run from there (scripts/verify-box/).
+setup = "sh scripts/verify-box/setup.sh"
+browser_test = "sh scripts/verify-box/browser-test.sh"
+proof = "sh scripts/verify-box/proof.sh"
 
 [gates.poc]
 spec_review = "on"
