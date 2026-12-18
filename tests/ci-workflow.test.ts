@@ -40,6 +40,12 @@ describe('CI workflow', () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
+  it('runs the browser tests after the other tests', () => {
+    const tests = workflow.indexOf('npx vitest run');
+    const browser = workflow.indexOf('sh scripts/verify-box/browser-test.sh');
+    expect(browser).toBeGreaterThan(tests);
+  });
+
   it('fails the job after 5 minutes', () => {
     expect(workflow).toContain('timeout-minutes: 5');
   });
